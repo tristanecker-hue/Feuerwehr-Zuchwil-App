@@ -1,4 +1,4 @@
-const APP_VERSION = "1.266";
+const APP_VERSION = "1.267";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -389,10 +389,11 @@ function home() {
         (sh("abc") ? bt("sub:abc", "ABC-Handbuch", "FKS · 508 S. in 4 Teilen + Quiz") : "") +
         (sh("veg") ? bt("sub:veg", "Vegetationsbrände", "Handbuch Spezialwissen · PDF + Quiz") : "") +
         (sh("mat") ? bt("pdf:mat", "Materialdienst", "FKS Handbuch · PDF · " + RGDEF.mat.pages + " S.") : "") +
+        (sh("kdo") ? bt("kdo", "Kommandoakten (SGV)", KDO_W.length + " Weisungen · PDF · " + RGDEF.kdo.pages + " S.") : "") +
         (sh("adl") ? bt("adl", "Autodrehleiter", "Anleitungen und Simulator") : "");
     })()}</div>
     <p class="foot">Lernhilfe aus den FKS-Reglementen von feukos.ch. Massgebend ist immer das jeweilige Reglement in der gültigen Fassung.</p>`;
-  app.querySelectorAll(".pdfbtn").forEach(b => b.addEventListener("click", () => b.dataset.id.startsWith("sub:") ? subView(b.dataset.id.slice(4)) : b.dataset.id === "gq" ? gquizView() : b.dataset.id === "adl" ? adlView() : b.dataset.id === "sgv" ? sgvView() : b.dataset.id === "spick" ? spickView() : b.dataset.id.startsWith("pdf:") ? rgView(b.dataset.id.slice(4)) : openMod(b.dataset.id, "quiz")));
+  app.querySelectorAll(".pdfbtn").forEach(b => b.addEventListener("click", () => b.dataset.id.startsWith("sub:") ? subView(b.dataset.id.slice(4)) : b.dataset.id === "gq" ? gquizView() : b.dataset.id === "adl" ? adlView() : b.dataset.id === "kdo" ? kdoView() : b.dataset.id === "sgv" ? sgvView() : b.dataset.id === "spick" ? spickView() : b.dataset.id.startsWith("pdf:") ? rgView(b.dataset.id.slice(4)) : openMod(b.dataset.id, "quiz")));
   const qi = document.getElementById("q"), sb = document.getElementById("sbox"), mg = document.getElementById("mgrid");
   qi.addEventListener("input", () => {
     const v = qi.value.trim();
@@ -421,6 +422,7 @@ const RGDEF = {
   abc4: { pages: 137, short: "ABC-Handbuch Kap. 6–9 Tabellen, Spezialeinsatzmittel, Glossar, Register", enc: "reglement-abc4.enc", file: "FKS Handbuch ABC Teil 4.pdf", tile: "", hero: "Handbuch für ABC-Einsätze, FKS, Version 1.1 / 15.11.2209 – Teil 4 von 4 (Kap. 6–9 Tabellen, Spezialeinsatzmittel, Glossar, Register).", online: "" },
   mat: { pages: 208, short: "Materialdienst", enc: "reglement-mat.enc", file: "FKS Handbuch Materialdienst.pdf", tile: "", hero: "Handbuch Materialdienst, FKS CSSP CSP, Version 2.01 / 10.03.2020 (208 Seiten).", online: "" },
   veg: { pages: 120, short: "Vegetationsbrände", enc: "reglement-veg.enc", file: "FKS Handbuch Vegetationsbrände.pdf", tile: "", hero: "Handbuch Spezialwissen «Vegetationsbrände», FKS.", online: "" },
+  kdo: { pages: 159, short: "Kommandoakten SGV", enc: "reglement-kdo.enc", file: "Kommandoakten SGV 01.11.2025.pdf", c: "© SGV Solothurn", tile: "", hero: "Kommandoakten der Solothurnischen Gebäudeversicherung, Version 01.11.2025 (159 Seiten, 58 Weisungen).", online: "" },
   einsatz: { pages: 84, short: "Einsatzführung", enc: "reglement-einsatzfuehrung.enc", file: "Reglement Einsatzführung FKS.pdf", tile: "Das ganze Reglement mit allen 84 Seiten, direkt in der App zum Blättern.", hero: "Das ganze Reglement Einsatzführung, FKS.", online: "" }
 };
 const RGFILES = {}, RGDOCS = {};
@@ -832,7 +834,7 @@ async function pdfIndex(id, doc, info) {
   }
   return PDFIDX[id] = pages;
 }
-const PDFEX = { adl: "Stützen, Korb, Notablass", adl2: "Stützen, Korb, Notablass", basis: "Atemschutz, Funk, Sicherheit", sgv: "Alarmierung, Kanton", einsatz: "Führungsrhythmus, Lage", veg: "Waldbrand, Löschwasser", mat: "Leitern, Motorspritze, Atemschutz", abc1: "Gefahrgut, Dekontamination", abc2: "Dekontamination", abc3: "Messgerät", abc4: "Glossar, Tabellen" };
+const PDFEX = { adl: "Stützen, Korb, Notablass", adl2: "Stützen, Korb, Notablass", basis: "Atemschutz, Funk, Sicherheit", sgv: "Alarmierung, Kanton", einsatz: "Führungsrhythmus, Lage", veg: "Waldbrand, Löschwasser", mat: "Leitern, Motorspritze, Atemschutz", kdo: "Alarmierung, Beiträge, Einsatzplanung", abc1: "Gefahrgut, Dekontamination", abc2: "Dekontamination", abc3: "Messgerät", abc4: "Glossar, Tabellen" };
 function pdfSearchUI(id, doc, host, goto) {
   host.insertAdjacentHTML("beforebegin", '<div class="srch"><input type="search" id="rgq" placeholder="In diesem Reglement suchen (z. B. ' + (PDFEX[id] || 'Atemschutz') + ')" aria-label="Suche in diesem Reglement" autocomplete="off"></div><div id="rgqr"></div>');
   const qi = document.getElementById("rgq"), box = document.getElementById("rgqr"); let tm = 0, cur = "";
@@ -1084,6 +1086,86 @@ function masseView() {
   app.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { MS.w = +b.dataset.w; drawA(); });
   app.querySelectorAll("[data-ko]").forEach(b => b.onclick = () => { MS.ko = b.dataset.ko === "1"; drawC(); });
   drawA(); drawC(); window.scrollTo(0, 0);
+}
+/* ---------- Kommandoakten SGV (Weisungen mit Sprung ins PDF) ---------- */
+const KDO_KAP = {"01": "Rechtsgrundlagen", "02": "Organisation", "03": "Ausbildung", "04": "Beitragswesen", "05": "Spezialaufgaben", "06": "Richtlinien", "07": "Vorschriften", "08": "Änderungen"};
+const KDO_W = [
+  ["01-010", "Rechtsgrundlagen für das Feuerwehrwesen im Kanton Solothurn", 6],
+  ["02-010", "Kategorien und Bestände", 9],
+  ["02-020", "Einordnung", 11],
+  ["02-030", "Engagement in mehreren Feuerwehren", 16],
+  ["02-040", "Beförderungen", 18],
+  ["02-050", "Versicherung", 20],
+  ["02-060", "Alarmierung", 21],
+  ["02-070", "Einsatzgrundsätze", 22],
+  ["02-080", "Brandmelde- und Sprinkleranlagen", 26],
+  ["02-090", "Verrechnung von Einsätzen", 28],
+  ["02-100", "Qualitätsprüfungen", 31],
+  ["02-110", "Besteuerung des Feuerwehrsoldes", 34],
+  ["03-010", "Ausbildungskonzept", 38],
+  ["03-020", "Kurswesen", 42],
+  ["03-030", "Übungen", 44],
+  ["04-010", "Allgemeine Beitragsbedingungen", 46],
+  ["04-020", "Ausrichtung von erhöhten Beiträgen", 48],
+  ["04-030", "Jugendfeuerwehren", 49],
+  ["05-010", "Definition und Abgrenzung", 50],
+  ["05-020", "Personenrettung bei Unfällen", 52],
+  ["05-030", "Hubrettungsfahrzeug", 56],
+  ["05-040", "Wassertransport", 60],
+  ["05-050", "ABC", 64],
+  ["05-060", "Intervention auf Nationalstrassen", 65],
+  ["05-070", "Intervention auf Bahnanlagen", 66],
+  ["05-080", "Be- und Entlüftung mit mobilem Grosslüfter", 68],
+  ["05-090", "Kantonale Einsatzleitung", 69],
+  ["06-201", "Alarmierung und Kommunikation", 70],
+  ["06-202", "Elementarereignisse", 74],
+  ["06-203", "Beseitigung von Ölverunreinigungen auf Verkehrswegen", 76],
+  ["06-204", "Beseitigung von Fallholz auf Verkehrswegen", 77],
+  ["06-205", "Beseitigung von Schneelasten auf Dächern", 78],
+  ["06-206", "Löschmittelzusätze", 79],
+  ["06-207", "Einleitwerte Schaumkonzentrat", 82],
+  ["06-208", "Einsatzplanung", 87],
+  ["06-401", "Grundausrüstung für Kernaufgaben", 88],
+  ["06-402", "Beitragsausschlüsse", 94],
+  ["06-403", "Fahrzeugspezifikationen", 97],
+  ["06-404", "Beitragsbedingungen für einheitliche Ausrüstung", 99],
+  ["06-405", "Beitragsbedingungen für Atemschutz", 106],
+  ["06-406", "Beitragsbedingungen für Feuerwehrmotorfahrzeuge und -anhänger", 108],
+  ["06-407", "Beitragsbedingungen für Feuerwehrmagazine", 112],
+  ["06-408", "Beitragsregelung für Jugendfeuerwehren", 116],
+  ["07-201", "Tauglichkeitsuntersuchung", 117],
+  ["07-202", "Dienstbüchlein", 119],
+  ["07-203", "Muster-Pflichtenhefte", 120],
+  ["07-204", "Offiziersfunktionen", 127],
+  ["07-205", "Einsatzkategorien", 134],
+  ["07-206", "Alarmierung bei Teil- oder Totalausfällen der Netze", 138],
+  ["07-207", "Zugang mit Schlüssel", 141],
+  ["07-208", "Bindemittel", 142],
+  ["07-209", "Schaummittelkonzentrat Vorhalteleistungen", 144],
+  ["07-210", "Mobile Sirenenfahrten", 145],
+  ["07-211", "Richttarife", 147],
+  ["07-301", "Löschübungen", 149],
+  ["07-302", "Retablierung Pressluftatmer an Kursen der SGV", 152],
+  ["07-401", "Prozess Beitragsgesuche", 154],
+  ["08-001", "Änderungen", 158]
+];
+function kdoView() {
+  state.mod = null; state.view = "kdo"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const q = (state.kdoq || "").trim().toLowerCase();
+  const hit = w => !q || (w[0] + " " + w[1]).toLowerCase().includes(q);
+  const grp = Object.keys(KDO_KAP).map(k => {
+    const list = KDO_W.filter(w => w[0].slice(0, 2) === k && hit(w)); if (!list.length) return "";
+    return `<details class="wgrp wyear"${q ? " open" : ""}><summary><span>${esc(k)} ${esc(KDO_KAP[k])}</span><b>${list.length}</b></summary><div class="menu rgmenu">${list.map(w => `<button class="mbtn main kdob" data-pg="${w[2]}"><span>${esc(w[1])}</span><small>Weisung ${esc(w[0])} · S. ${w[2]}</small></button>`).join("")}</div></details>`;
+  }).join("");
+  app.innerHTML = `<section class="hero"><h1>Kommandoakten</h1><p>Weisungen der Solothurnischen Gebäudeversicherung, Version 01.11.2025. Antippen öffnet die Weisung im PDF.</p></section>
+    <div class="srch"><input type="search" id="kq" placeholder="Weisung suchen (z. B. Alarmierung, 06-201)" aria-label="Weisungen durchsuchen" value="${esc(state.kdoq || "")}" autocomplete="off"></div>
+    <div class="row spick"><button class="btn primary kdob" data-pg="1">Ganzes PDF öffnen · 159 Seiten</button></div>
+    ${grp || '<div class="note">Keine Weisung gefunden.</div>'}`;
+  app.querySelectorAll(".kdob").forEach(b => b.onclick = () => rgJump("kdo", +b.dataset.pg, () => kdoView()));
+  const ki = document.getElementById("kq");
+  ki.oninput = () => { state.kdoq = ki.value; const pos = ki.selectionStart; kdoView(); const n = document.getElementById("kq"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };
+  window.scrollTo(0, 0);
 }
 function sgvView(id) {
   state.mod = null; backBtn.hidden = false;
@@ -2405,7 +2487,7 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
 /* ---------- Anmeldepflicht ---------- */
 let gateOffline = false;
 function gateNeeded() { return !!FWZ.enabled && !FWZ.user && !gateOffline; }
@@ -2442,11 +2524,11 @@ function gateView() {
 const CFG_ITEMS = [
   ["Startseite", [["home:reg", "Reglemente"], ["home:ausb", "Ausbildung"], ["home:log", "Logistik"], ["home:not", "Notizen"], ["home:games", "Feuerwehr Spiele"]]],
   ["Im Bereich Ausbildung", [["home:les", "Lektionen"], ["home:vor", "Vorlagen"], ["home:ao", "Ausbildungsoffizier"]]],
-  ["Reglemente", [["reg:basis", "Basiswissen"], ["reg:einsatz", "Einsatzführung"], ["reg:sgv", "Kantonale Ergänzungen (SGV)"], ["reg:abc", "ABC-Handbuch"], ["reg:veg", "Vegetationsbrände"], ["reg:mat", "Materialdienst"], ["reg:adl", "Autodrehleiter"]]],
+  ["Reglemente", [["reg:basis", "Basiswissen"], ["reg:einsatz", "Einsatzführung"], ["reg:sgv", "Kantonale Ergänzungen (SGV)"], ["reg:abc", "ABC-Handbuch"], ["reg:veg", "Vegetationsbrände"], ["reg:mat", "Materialdienst"], ["reg:kdo", "Kommandoakten (SGV)"], ["reg:adl", "Autodrehleiter"]]],
   ["Ausbildungsoffizier", [["ao:check", "Checkliste"], ["ao:keil", "KEIL"], ["ao:lek", "Lektionen"], ["ao:kq", "Kurs-Quiz"], ["ao:fach", "Fachlektionen"], ["ao:meth", "Lektion halten"], ["ao:zahl", "Zahlen-Trainer"], ["ao:bil", "Erfolgsauswertung / Bilanz"], ["ao:prog", "Kursprogramm"], ["ao:regl", "Reglement Basiswissen"], ["ao:k10", "Kurs 10"], ["ao:k20", "Kurs 20"]]]
 ];
 /* Neu dazugekommene Bereiche: erst für Admins sichtbar, bis sie in den Einstellungen freigegeben werden */
-const CFG_NEW = ["home:log", "home:not", "ao:k10", "ao:k20"];
+const CFG_NEW = ["home:log", "home:not", "ao:k10", "ao:k20", "reg:kdo"];
 const CFG_DEF = () => ({ v: 1, t: 0, admins: ["tristan"], def: { hide: ["ao:check", "ao:keil", "ao:lek", "ao:kq", "ao:prog"] }, users: {} });
 let CFG = (() => { let c = null; try { const o = JSON.parse(localStorage.getItem("fwz-cfg") || "null"); if (o && o.def && o.users) c = o; } catch (e) {} return cfgSeed(c || CFG_DEF()); })();
 function cfgSeed(c) {
