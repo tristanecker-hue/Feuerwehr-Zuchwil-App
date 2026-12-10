@@ -1,4 +1,4 @@
-const APP_VERSION = "1.291";
+const APP_VERSION = "1.292";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2204,9 +2204,9 @@ function bsView() {
   if (mf) mf.oninput = () => { BSTATE.mail = mf.value.trim(); bsSave(); };
   document.getElementById("bs-mail").onclick = () => {
     if (!bereit()) return;
-    const n2 = bsSum("l1") + bsSum("l2");
-    psaMail(BSFILE, "Bestellung Namensschilder Feuerwehr Zuchwil",
-      psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett) in den Grössen " + BSTATE.g1 + " und " + BSTATE.g2 + ".", "", "Die Liefer- und Rechnungsadresse finden Sie auf der Bestellung.", "", "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
+    const B2 = BSEED || {}, n2 = bsSum("l1") + bsSum("l2");
+    psaMail(BSFILE, B2.mailBetreff || "Bestellung Namensschilder",
+      B2.mailText || psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett).", "", "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
       BSTATE.mail, say);
   };
   document.getElementById("bs-xls").onclick = () => {
