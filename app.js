@@ -1,4 +1,4 @@
-const APP_VERSION = "1.269";
+const APP_VERSION = "1.270";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1643,15 +1643,14 @@ function bsView() {
       <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
     <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
+  const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
   const adr = (k, tit) => `<details class="wgrp"><summary><span>${esc(tit)}</span><b>${(BSTATE[k] || []).length}</b></summary>
     <div class="nsadr" data-k="${k}">${(BSTATE[k] || []).map((z, i) => `<input class="nsa" data-i="${i}" value="${esc(z)}" aria-label="${esc(tit)} Zeile ${i + 1}">`).join("")}</div></details>`;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellung Namensschilder: ausfüllen und als PDF exportieren. Eingaben werden automatisch gespeichert.</p></section>
     <div class="wform"><label class="wf"><span>Artikel</span><input id="bs-art" value="${esc(BSTATE.art)}"></label></div>
-    <h3 class="zh">Grösse 1 · <span id="bs-t1">${bsSum("l1")}</span> Stück</h3>
-    <div class="wform"><label class="wf"><span>Bezeichnung</span><input id="bs-g1" value="${esc(BSTATE.g1)}"></label></div>
+    ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
     ${liste("l1")}
-    <h3 class="zh">Grösse 2 · <span id="bs-t2">${bsSum("l2")}</span> Stück</h3>
-    <div class="wform"><label class="wf"><span>Bezeichnung</span><input id="bs-g2" value="${esc(BSTATE.g2)}"></label></div>
+    ${kopf("l2", BSTATE.g2, "psa-m25.jpg", "bs-t2")}
     ${liste("l2")}
     <h3 class="zh">Adressen und Hinweise</h3>
     ${adr("re", "Rechnungsadresse")}
@@ -1669,9 +1668,10 @@ function bsView() {
     document.getElementById("bs-t2").textContent = bsSum("l2");
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
   };
-  [["bs-art", "art"], ["bs-g1", "g1"], ["bs-g2", "g2"], ["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
+  [["bs-art", "art"], ["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
     const el = document.getElementById(id); el.oninput = () => { BSTATE[k] = el.value; bsSave(); };
   });
+  app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
   app.querySelectorAll(".nsadr").forEach(box => {
     const k = box.dataset.k;
     box.querySelectorAll(".nsa").forEach(i => i.oninput = () => { BSTATE[k][+i.dataset.i] = i.value; bsSave(); });
