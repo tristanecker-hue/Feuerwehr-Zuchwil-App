@@ -816,3 +816,8 @@ body.ifon { overflow: hidden; }
 .lieft { flex: none; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .row.lief .btn { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 7px 8px; font-size: .82rem; border-radius: 12px; border-width: 1px; }
 .mailf { margin-top: 10px; }
+.hopr { margin: 8px 2px 4px; }
+.hoprz { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.hoprz span { min-width: 0; }
+.hoprz b { font-variant-numeric: tabular-nums; flex: none; }
+.hoprz.tot { border-bottom: 0; color: var(--red); }

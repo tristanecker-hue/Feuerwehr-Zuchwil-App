@@ -1,4 +1,4 @@
-const APP_VERSION = "1.298";
+const APP_VERSION = "1.299";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1951,6 +1951,7 @@ function hoView() {
     <details class="wgrp" id="ho-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
       <div class="wform"><label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="ho-preis" inputmode="decimal" value="${esc(HSTATE.preis != null ? HSTATE.preis : (S.preis != null ? S.preis : ""))}"></label>
         <label class="wf"><span>MwSt.-Satz in %</span><input id="ho-mwst" inputmode="decimal" value="${esc(HSTATE.mwst != null ? HSTATE.mwst : (S.mwst != null ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
+      ${(S.pr || []).length ? `<div class="hopr">${S.pr.map(([t, v]) => `<div class="hoprz"><span>${esc(t)}</span><b>${hoChf(v)}</b></div>`).join("")}<div class="hoprz tot"><span>Pro Hose</span><b>${hoChf(S.pr.reduce((x, y) => x + y[1], 0))}</b></div></div><p class="foot">${esc(S.prQ || "")}</p>` : ""}
       <p class="foot">Diese Werte erscheinen nur hier und im Excel, nie auf dem PDF.</p></details>
     <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-mail">Per Mail</button></div>
     <div class="row"><button class="btn" id="ho-print">Drucken</button><button class="btn" id="ho-xls">Als Excel</button></div>
@@ -1999,7 +2000,7 @@ function hoView() {
     const k = hoTotal(), ex = k * pr;
     const kopf = [[best ? "Bestellung" : "Offerte", S.art || "Bundhose Aviator"], ["Datum", new Date().toLocaleDateString("de-CH")],
       ["Farbe", S.far || ""], ["Ausführung", S.aus || ""], [], ["Anzahl total", k],
-      ["Preis pro Stk. exkl. MwSt.", pr || ""], ["MwSt.-Satz", m2 ? Math.round(m2 * 1000) / 10 + " %" : ""],
+      ["Preis pro Stk. exkl. MwSt.", pr || ""], ...((S.pr || []).map(([t, v]) => ["  " + t, v])), ["MwSt.-Satz", m2 ? Math.round(m2 * 1000) / 10 + " %" : ""],
       ["Total exkl. MwSt.", pr ? Math.round(ex * 100) / 100 : ""], ["Total inkl. MwSt.", pr ? Math.round(ex * (1 + m2) * 100) / 100 : ""],
       [], ["Rechnungsadresse"], ...(B.re || []).filter(x => x).map(x => [x]), [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x])];
     const pos = [["Pos.", "Anzahl", "Bund", "Länge"]].concat(hoRows().map((r, i2) => [i2 + 1, hoAnz(r), r.b || "", r.l || ""]));
