@@ -1,4 +1,4 @@
-const APP_VERSION = "1.273";
+const APP_VERSION = "1.274";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1643,7 +1643,7 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-klett"><span>Bestellung Klett</span><small>Namensschilder erfassen und als PDF ausgeben</small></button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-klett">Bestellung Klett</button></div>`;
   document.getElementById("psa-klett").onclick = () => bsView();
   window.scrollTo(0, 0);
 }
