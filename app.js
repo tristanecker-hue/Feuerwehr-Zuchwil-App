@@ -1,4 +1,4 @@
-const APP_VERSION = "1.294";
+const APP_VERSION = "1.295";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1680,6 +1680,10 @@ function psaMail(file, betreff, text, to, say) {
   location.href = "mailto:" + encodeURIComponent(to || "") + "?subject=" + encodeURIComponent(betreff) + "&body=" + encodeURIComponent(text + "\n\n(PDF «" + file.name + "» bitte anhängen – es wurde soeben geladen.)");
   if (say) say("Outlook öffnet mit Betreff und Text. Das PDF wurde geladen und muss noch angehängt werden.");
 }
+const psaMailBlock = (betreff, text, id, geaendert) => `<details class="wgrp" id="${id}-box"><summary><span>E-Mail-Text</span><b>${geaendert ? "eigen" : "Standard"}</b></summary>
+  <div class="wform"><label class="wf"><span>Betreff</span><input id="${id}-betreff" value="${esc(betreff)}"></label>
+    <label class="wf"><span>Text</span><textarea id="${id}-text" rows="9">${esc(text)}</textarea></label></div>
+  <div class="row"><button class="btn ghost" id="${id}-std">Standardtext</button></div></details>`;
 const psaMailFeld = (wert, id) => `<label class="wf mailf"><span>E-Mail des Lieferanten (optional)</span><input id="${id}" type="email" inputmode="email" autocomplete="off" placeholder="z. B. info@lieferant.ch" value="${esc(wert || "")}"></label>`;
 const psaMailText = zeilen => zeilen.filter(x => x !== null && x !== undefined && x !== false).join("\n");
 
@@ -1721,6 +1725,8 @@ function bsMigrate() {
   (BSTATE.l2 || []).forEach(r => put(r, "b"));
   BSTATE.nm = nm; delete BSTATE.l1; delete BSTATE.l2;
 }
+const bsMailB = () => (BSTATE.mailB != null && BSTATE.mailB !== "" ? BSTATE.mailB : ((BSEED || {}).mailBetreff || "Bestellung Namensklett"));
+const bsMailT = () => (BSTATE.mailT != null && BSTATE.mailT !== "" ? BSTATE.mailT : ((BSEED || {}).mailText || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan"));
 const bsList = () => { bsMigrate(); return BSTATE.nm; };
 const bsRows = k => bsList().filter(r => bsName(r) && (k === "l1" ? r.a : r.b));
 const bsSum = k => bsRows(k).reduce((a2, r) => a2 + bsStk(r), 0);
@@ -1907,6 +1913,8 @@ async function hoSeed() {
     return HSEED = JSON.parse(new TextDecoder().decode(pt));
   } catch (e) { return null; }
 }
+const hoMailB = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailB || {})[k]; if (eig) return eig; return k === "best" ? (S.mailBetreffB || "Bestellung Bundhosen Aviator") : (S.mailBetreffO || "Offerte Bundhosen Aviator"); };
+const hoMailT = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailT || {})[k]; if (eig) return eig; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nViele Grüsse\nTristan"); };
 const hoAnz = r => { const n = parseInt(r.a, 10); return n > 0 ? n : 0; };
 const hoRows = () => HSTATE.r.filter(r => hoAnz(r) > 0 && (r.b || "").trim());
 const hoTotal = () => hoRows().reduce((x, r) => x + hoAnz(r), 0);
@@ -1948,8 +1956,17 @@ function hoView() {
     <div class="row"><button class="btn" id="ho-print">Drucken</button><button class="btn" id="ho-xls">Als Excel</button></div>
     <div class="row"><button class="btn" id="ho-share">Teilen</button><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
     <div class="wform">${psaMailFeld(HSTATE.mail, "ho-mailto")}</div>
+    ${psaMailBlock(hoMailB(S), hoMailT(S), "ho-mt", !!((HSTATE.mailB || {})[HSTATE.k || "best"] || (HSTATE.mailT || {})[HSTATE.k || "best"]))}
+    <div class="note nschoose" id="ho-imp" hidden></div>
     <div class="note" id="ho-msg" hidden></div>`;
   const msg = document.getElementById("ho-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const hoWahl = (titel, opts) => {
+    const box = document.getElementById("ho-imp");
+    box.hidden = false;
+    box.innerHTML = `<p>${titel}</p><div class="row">${opts.map(([v, t, cls]) => `<button class="btn ${cls || ""}" data-z="${v}">${esc(t)}</button>`).join("")}</div>`;
+    box.scrollIntoView({ block: "center" });
+    return new Promise(res => box.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { box.hidden = true; box.innerHTML = ""; res(b2.dataset.z); }));
+  };
   const sum = () => {
     const k = hoTotal(), ex = k * preis, mws = ex * mw;
     document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
@@ -1958,19 +1975,22 @@ function hoView() {
   ["preis", "mwst"].forEach(f => { const el = document.getElementById("ho-" + f); if (el) el.oninput = () => { HSTATE[f] = el.value.replace(",", "."); hoSave(); hoView2(); }; });
   const hoView2 = () => { const e2 = document.getElementById("ho-sum"); if (!e2) return; const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), k = hoTotal(), ex = k * pr;
     e2.innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (pr ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + m2))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : ""); };
+  ["betreff", "text"].forEach(f => { const el = document.getElementById("ho-mt-" + f); if (el) el.oninput = () => { const k3 = HSTATE.k || "best", sl = f === "betreff" ? "mailB" : "mailT"; HSTATE[sl] = HSTATE[sl] || {}; HSTATE[sl][k3] = el.value; hoSave(); }; });
+  const std2 = document.getElementById("ho-mt-std");
+  if (std2) std2.onclick = () => { const k3 = HSTATE.k || "best"; if (HSTATE.mailB) delete HSTATE.mailB[k3]; if (HSTATE.mailT) delete HSTATE.mailT[k3]; hoSave(); hoView(); const d = document.getElementById("ho-mt-box"); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } };
   const mf2 = document.getElementById("ho-mailto");
   if (mf2) mf2.oninput = () => { HSTATE.mail = mf2.value.trim(); hoSave(); };
-  document.getElementById("ho-mail").onclick = () => {
+  document.getElementById("ho-mail").onclick = async () => {
     if (!bereit()) return;
-    const best2 = (HSTATE.k || "best") === "best", k2 = hoTotal();
-    psaMail(HOFILE, (best2 ? "Bestellung " : "Offertanfrage ") + (S.art || "Bundhose Aviator"),
-      psaMailText(["Guten Tag", "",
-        best2 ? "Im Anhang senden wir Ihnen unsere Bestellung über " + k2 + " " + (S.art || "Bundhosen") + " (Farbe " + (S.far || "") + ")."
-              : "Im Anhang senden wir Ihnen unsere Anfrage über " + k2 + " " + (S.art || "Bundhosen") + " (Farbe " + (S.far || "") + ") und bitten Sie um eine Offerte.",
-        S.aus ? "Ausführung: " + S.aus : null, "",
-        best2 ? "Die Liefer- und Rechnungsadresse finden Sie auf der Bestellung." : "Bitte bestätigen Sie uns die Offerte.", "",
-        "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
-      HSTATE.mail, say);
+    const betr = hoMailB(S), txt = hoMailT(S);
+    const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: [HOFILE] }));
+    if ((HSTATE.mail || "").trim() && kannTeilen) {
+      const w = await hoWahl("<b>Mail senden</b><br>Mit Anhang gibt iOS die Adresse nicht mit, mit Adresse fehlt der Anhang.",
+        [["anh", "PDF anhängen", "primary"], ["adr", "Mit Adresse"], ["x", "Abbrechen", "ghost"]]);
+      if (w === "x") return;
+      if (w === "adr") { psaMailOutlook(betr, txt, HSTATE.mail, say, HOFILE); return; }
+    }
+    psaMail(HOFILE, betr, txt, HSTATE.mail, say);
   };
   document.getElementById("ho-xls").onclick = () => {
     const B = BSEED || {}, li = psaLief(HSTATE.liw), best = (HSTATE.k || "best") === "best";
@@ -2192,6 +2212,7 @@ function bsView() {
     <div class="row"><button class="btn" id="bs-print">Drucken</button><button class="btn" id="bs-xls">Als Excel</button></div>
     <div class="row"><button class="btn" id="bs-share">Teilen</button></div>
     <div class="wform">${psaMailFeld(BSTATE.mail, "bs-mailto")}</div>
+    ${psaMailBlock(bsMailB(), bsMailT(), "bs-mt", !!(BSTATE.mailB || BSTATE.mailT))}
     <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
@@ -2205,13 +2226,15 @@ function bsView() {
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
+  ["betreff", "text"].forEach(f => { const el = document.getElementById("bs-mt-" + f); if (el) el.oninput = () => { BSTATE[f === "betreff" ? "mailB" : "mailT"] = el.value; bsSave(); }; });
+  const std1 = document.getElementById("bs-mt-std");
+  if (std1) std1.onclick = () => { delete BSTATE.mailB; delete BSTATE.mailT; bsSave(); bsView(); const d = document.getElementById("bs-mt-box"); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } };
   const mf = document.getElementById("bs-mailto");
   if (mf) mf.oninput = () => { BSTATE.mail = mf.value.trim(); bsSave(); };
   document.getElementById("bs-mail").onclick = async () => {
     if (!bereit()) return;
     const B2 = BSEED || {}, n2 = bsSum("l1") + bsSum("l2");
-    const betr = B2.mailBetreff || "Bestellung Namensklett";
-    const txt = B2.mailText || psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett).", "", "Viele Grüsse", "Tristan"]);
+    const betr = bsMailB(), txt = bsMailT();
     const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: [BSFILE] }));
     if ((BSTATE.mail || "").trim() && kannTeilen) {
       const w = await impWahl("<b>Mail senden</b><br>Mit Anhang gibt iOS die Adresse nicht mit, mit Adresse fehlt der Anhang.",
