@@ -83,6 +83,7 @@ mark { background:rgba(232,172,82,.28); color:var(--ink); border-radius:3px; pad
 .flash .txt { font-size: 1.3rem; line-height: 1.3; font-weight: 600; }
 .flash.back .txt { font-weight: 400; font-size: 1.15rem; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row + .row, .row + .note, .note + .row { margin-top: 10px; }
 .btn { border: 2px solid var(--line); background: var(--surface); border-radius: 16px; padding: 12px; font-weight: 600; min-height: 48px; }
 .btn.primary { background: var(--red); color: var(--red-ink); border-color: var(--red); }
 .btn.ghost { color: var(--muted); }
@@ -810,7 +811,7 @@ body.ifon { overflow: hidden; }
 .hohead { margin-top: 14px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .hohead span { padding-left: 4px; }
 .row.lief { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin: 12px 0 0; }
-.row.lief + .row.lief { margin-top: 8px; }
+.row.lief + .row.lief { margin-top: 10px; }
 .row.lief .lieft { min-width: 86px; }
 .lieft { flex: none; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .row.lief .btn { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 7px 8px; font-size: .82rem; border-radius: 12px; border-width: 1px; }

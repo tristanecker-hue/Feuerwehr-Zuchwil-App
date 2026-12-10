@@ -1,4 +1,4 @@
-const APP_VERSION = "1.289";
+const APP_VERSION = "1.290";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1920,8 +1920,8 @@ function hoView() {
       <div class="wform"><label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="ho-preis" inputmode="decimal" value="${esc(HSTATE.preis != null ? HSTATE.preis : (S.preis != null ? S.preis : ""))}"></label>
         <label class="wf"><span>MwSt.-Satz in %</span><input id="ho-mwst" inputmode="decimal" value="${esc(HSTATE.mwst != null ? HSTATE.mwst : (S.mwst != null ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
       <p class="foot">Diese Werte erscheinen nur hier und im Excel, nie auf dem PDF.</p></details>
-    <div class="row"><button class="btn" id="ho-xls">Als Excel</button></div>
-    <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-share">Teilen</button><button class="btn" id="ho-print">Drucken</button></div>
+    <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-share">Teilen</button></div>
+    <div class="row"><button class="btn" id="ho-print">Drucken</button><button class="btn" id="ho-xls">Als Excel</button></div>
     <div class="row"><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
     <div class="note" id="ho-msg" hidden></div>`;
   const msg = document.getElementById("ho-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
@@ -2148,9 +2148,9 @@ function bsView() {
     <div class="row"><button class="btn" id="bs-add">Name hinzufügen</button></div>
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
-    <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
     ${psaLiefBtn(BSTATE.liw, "bs-lief")}
-    <div class="row"><button class="btn" id="bs-xls">Als Excel</button></div>
+    <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button></div>
+    <div class="row"><button class="btn" id="bs-print">Drucken</button><button class="btn" id="bs-xls">Als Excel</button></div>
     <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
