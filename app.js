@@ -1,4 +1,4 @@
-const APP_VERSION = "1.283";
+const APP_VERSION = "1.284";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1605,15 +1605,9 @@ async function bsSeedLoad() {
 }
 function bsSeedFill() {
   if (!BSEED) return false;
-  const leer = a2 => !(a2 || []).some(x => (x || "").trim());
   let ch = false;
-  if (!(BSTATE.art || "").trim()) { BSTATE.art = BSEED.art; ch = true; }
-  if (BSTATE.g1 === "Grösse 1") { BSTATE.g1 = BSEED.g1; ch = true; }
-  if (BSTATE.g2 === "Grösse 2") { BSTATE.g2 = BSEED.g2; ch = true; }
-  if (leer(BSTATE.re)) { BSTATE.re = BSEED.re.slice(); ch = true; }
-  if (leer(BSTATE.li)) { BSTATE.li = BSEED.li.slice(); ch = true; }
-  if (!(BSTATE.kon || "").trim()) { BSTATE.kon = BSEED.kon; ch = true; }
-  if (!(BSTATE.hin || "").trim()) { BSTATE.hin = BSEED.hin; ch = true; }
+  ["art", "g1", "g2", "kon", "hin"].forEach(f => { if (BSEED[f] && BSTATE[f] !== BSEED[f]) { BSTATE[f] = BSEED[f]; ch = true; } });
+  ["re", "li"].forEach(f => { if (BSEED[f] && (BSTATE[f] || []).join("|") !== BSEED[f].join("|")) { BSTATE[f] = BSEED[f].slice(); ch = true; } });
   return ch;
 }
 let BSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-bs") || "null"); if (o && (o.nm || o.l1)) { const x = Object.assign(BS_DEF(), o); if (o.nm) delete x.l1, delete x.l2; return x; } } catch (e) {} return BS_DEF(); })();
@@ -1816,11 +1810,11 @@ function bsView() {
       <input class="nss" inputmode="numeric" value="${esc(r.s == null ? "" : r.s)}" placeholder="1" aria-label="Stück">
       <input class="nsv" value="${esc(r.v || "")}" placeholder="Vorname" aria-label="Vorname" autocomplete="off">
       <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
-      ${tog(r, i2, "a", "20")}${tog(r, i2, "b", "25")}
+      ${tog(r, i2, "a", "20")}${tog(r, i2, "b", "25")}<button class="nstog gelb${r.m ? " on" : ""}" data-i="${i2}" data-f="m" aria-pressed="${r.m ? "true" : "false"}" title="Gelb markieren: Schreibweise ist korrekt">!</button>
       <button class="nsdel" data-i="${i2}" aria-label="Zeile löschen">×</button></div>`).join("");
   app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
     <div class="nsleg">${[["psa-m20.jpg", BSTATE.g1, "20", "bs-t1", "l1"], ["psa-m25.jpg", BSTATE.g2, "25", "bs-t2", "l2"]].map(([bi, t, nr, id, k]) => `<div class="nslegi"><img class="nsmuster" src="${bi}" alt="Muster ${esc(t)}" data-m="${bi}"><b>${nr}</b><span>${esc(t)} · <span id="${id}">${bsSum(k)}</span> Stk.</span></div>`).join("")}</div>
-    <p class="foot">Pro Name ankreuzen, welche Grösse er braucht – 20 oder 25, beide geht auch.</p>
+    <p class="foot">Pro Name ankreuzen, welche Grösse er braucht – 20 oder 25, beide geht auch. Mit <b>!</b> markierst du Namen, die ungewohnt aussehen: sie werden im PDF gelb hinterlegt.</p>
     <div class="nslist">${zeilen || '<p class="foot">Noch keine Namen erfasst.</p>'}</div>
     <div class="row"><button class="btn" id="bs-add">Name hinzufügen</button></div>
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
@@ -2105,6 +2099,7 @@ async function bsPdf() {
     for (; i < rows.length; i++) {
       if (yy - RH < M + 24) break;
       const r = rows[i];
+      if (r.m) rect(x, yy - RH, CW, RH, GELB);
       txt(String(i + 1), cP + 2, yy - 9.5, 8.5, false, TXT);
       txt(String(bsStk(r)), cS + 2, yy - 9.5, 8.5, false, TXT);
       txt(r.v || "", cV, yy - 9.5, 8.5, false, TXT);

@@ -788,7 +788,7 @@ body.ifon { overflow: hidden; }
 .nsmuster { flex: none; width: 44%; max-width: 190px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: zoom-in; }
 .nschoose p { margin: 0 0 8px; }
 .nschoose .row { margin: 0; flex-wrap: wrap; }
-.nsrow2 { display: grid; grid-template-columns: 42px 1fr 1fr 32px 32px 28px; gap: 5px; align-items: center; margin-bottom: 6px; }
+.nsrow2 { display: grid; grid-template-columns: 38px 1fr 1fr 30px 30px 30px 24px; gap: 4px; align-items: center; margin-bottom: 6px; }
 .nsrow2 input { width: 100%; min-width: 0; padding: 9px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
 .nstog { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 10px; height: 38px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; padding: 0; }
 .nstog.on { background: var(--red); border-color: var(--red); color: var(--red-ink); }
@@ -803,3 +803,5 @@ body.ifon { overflow: hidden; }
 .nsmapt td.aus { color: var(--muted); text-decoration: line-through; }
 .nsrole { width: 100%; border: 0; background: var(--red); color: var(--red-ink); border-radius: 8px; font: inherit; font-size: .78rem; font-weight: 700; padding: 5px 6px; cursor: pointer; }
 .nsrole.off { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+.nstog.gelb.on { background: #ffe694; border-color: #e3c257; color: #6b5200; }
+.nsrow2 .nsdel { height: 34px; font-size: 16px; }
