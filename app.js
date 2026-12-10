@@ -1,4 +1,4 @@
-const APP_VERSION = "1.287";
+const APP_VERSION = "1.288";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1603,6 +1603,64 @@ async function bsSeedLoad() {
     return BSEED = JSON.parse(new TextDecoder().decode(pt));
   } catch (e) { return null; }
 }
+/* ---------- Kleiner Excel-Schreiber (xlsx ohne Komprimierung) ---------- */
+const XTAB = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const xCrc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = XTAB[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const xEsc = t => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+const xCol = i => { let s2 = "", n = i + 1; while (n > 0) { const r = (n - 1) % 26; s2 = String.fromCharCode(65 + r) + s2; n = (n - r - 1) / 26; } return s2; };
+function xZip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = (a2, v) => a2.push(v & 255, (v >> 8) & 255);
+  const u32 = (a2, v) => a2.push(v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255);
+  files.forEach(f => {
+    const nm = enc.encode(f.n), d = f.d, crc = xCrc(d), h = [];
+    u32(h, 0x04034b50); u16(h, 20); u16(h, 0x0800); u16(h, 0); u16(h, 0); u16(h, 0);
+    u32(h, crc); u32(h, d.length); u32(h, d.length); u16(h, nm.length); u16(h, 0);
+    const lh = new Uint8Array(h);
+    parts.push(lh, nm, d);
+    const c = [];
+    u32(c, 0x02014b50); u16(c, 20); u16(c, 20); u16(c, 0x0800); u16(c, 0); u16(c, 0); u16(c, 0);
+    u32(c, crc); u32(c, d.length); u32(c, d.length); u16(c, nm.length); u16(c, 0); u16(c, 0); u16(c, 0); u16(c, 0); u32(c, 0); u32(c, off);
+    cen.push(new Uint8Array(c), nm);
+    off += lh.length + nm.length + d.length;
+  });
+  const cs = cen.reduce((a2, x) => a2 + x.length, 0), e = [];
+  u32(e, 0x06054b50); u16(e, 0); u16(e, 0); u16(e, files.length); u16(e, files.length); u32(e, cs); u32(e, off); u16(e, 0);
+  return new Blob(parts.concat(cen, [new Uint8Array(e)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function xlsxFile(name, sheets) {
+  const enc = new TextEncoder(), B = t => enc.encode(t);
+  const blatt = rows => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` +
+    rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+      const ref = xCol(ci) + (ri + 1);
+      if (v == null || v === "") return "";
+      if (typeof v === "number") return `<c r="${ref}"><v>${v}</v></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`;
+    }).join("") + `</row>`).join("") + `</sheetData></worksheet>`;
+  const files = [
+    { n: "[Content_Types].xml", d: B(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((x, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`) },
+    { n: "_rels/.rels", d: B(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`) },
+    { n: "xl/workbook.xml", d: B(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((x, i) => `<sheet name="${xEsc(x.name).slice(0, 31)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`) },
+    { n: "xl/_rels/workbook.xml.rels", d: B(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((x, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`) }
+  ];
+  sheets.forEach((x, i) => files.push({ n: "xl/worksheets/sheet" + (i + 1) + ".xml", d: B(blatt(x.rows)) }));
+  return new File([xZip(files)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function psaDl(f, say) {
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    navigator.share({ files: [f], title: f.name })
+      .then(() => { if (say) say(""); })
+      .catch(e => { if (e && e.name !== "AbortError" && say) say("Teilen nicht möglich: " + e.message); });
+    if (say) say("Excel erstellt: " + f.name + " – im Teilen-Menü sichern.");
+    return;
+  }
+  const u = URL.createObjectURL(f), a2 = document.createElement("a");
+  a2.href = u; a2.download = f.name; document.body.appendChild(a2); a2.click(); a2.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  if (say) say("Excel erstellt: " + f.name);
+}
+const psaDat = () => { const d = new Date(), p2 = x => String(x).padStart(2, "0"); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); };
+
 const psaLief = w => { const B = BSEED || {}; return w === "b" && B.li2 ? B.li2 : (B.li || []); };
 const psaLiefN = w => { const B = BSEED || {}; return w === "b" ? (B.li2N || "Magazin") : (B.liN || "Narzissenweg"); };
 const psaLiefBtn = (w, id) => `<div class="row lief" id="${id}"><span class="lieft">Lieferadresse</span>${["a", "b"].map(v => `<button class="btn${(w || "a") === v ? " primary" : ""}" data-l="${v}">${esc(psaLiefN(v))}</button>`).join("")}</div>`;
@@ -1849,7 +1907,7 @@ function hoView() {
       <input class="hol" value="${esc(r.l || "")}" placeholder="Länge" aria-label="Länge" inputmode="numeric">
       <input class="hoa" value="${esc(r.a == null ? "" : r.a)}" placeholder="0" aria-label="Anzahl" inputmode="numeric">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("");
-  const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal();
+  const preis = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), mw = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), n = hoTotal();
   app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(HSTATE.liw, "ho-lief")}
     <div class="row hoart">${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
@@ -1858,6 +1916,11 @@ function hoView() {
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
     <div class="row"><button class="btn" id="ho-add">Grösse hinzufügen</button></div>
     <div class="note" id="ho-sum"></div>
+    <details class="wgrp" id="ho-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
+      <div class="wform"><label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="ho-preis" inputmode="decimal" value="${esc(HSTATE.preis != null ? HSTATE.preis : (S.preis != null ? S.preis : ""))}"></label>
+        <label class="wf"><span>MwSt.-Satz in %</span><input id="ho-mwst" inputmode="decimal" value="${esc(HSTATE.mwst != null ? HSTATE.mwst : (S.mwst != null ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
+      <p class="foot">Diese Werte erscheinen nur hier und im Excel, nie auf dem PDF.</p></details>
+    <div class="row"><button class="btn" id="ho-xls">Als Excel</button></div>
     <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-share">Teilen</button><button class="btn" id="ho-print">Drucken</button></div>
     <div class="row"><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
     <div class="note" id="ho-msg" hidden></div>`;
@@ -1867,6 +1930,22 @@ function hoView() {
     document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
   };
   sum();
+  ["preis", "mwst"].forEach(f => { const el = document.getElementById("ho-" + f); if (el) el.oninput = () => { HSTATE[f] = el.value.replace(",", "."); hoSave(); hoView2(); }; });
+  const hoView2 = () => { const e2 = document.getElementById("ho-sum"); if (!e2) return; const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), k = hoTotal(), ex = k * pr;
+    e2.innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (pr ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + m2))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : ""); };
+  document.getElementById("ho-xls").onclick = () => {
+    const B = BSEED || {}, li = psaLief(HSTATE.liw), best = (HSTATE.k || "best") === "best";
+    const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0);
+    const m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0);
+    const k = hoTotal(), ex = k * pr;
+    const kopf = [[best ? "Bestellung" : "Offerte", S.art || "Bundhose Aviator"], ["Datum", new Date().toLocaleDateString("de-CH")],
+      ["Farbe", S.far || ""], ["Ausführung", S.aus || ""], [], ["Anzahl total", k],
+      ["Preis pro Stk. exkl. MwSt.", pr || ""], ["MwSt.-Satz", m2 ? Math.round(m2 * 1000) / 10 + " %" : ""],
+      ["Total exkl. MwSt.", pr ? Math.round(ex * 100) / 100 : ""], ["Total inkl. MwSt.", pr ? Math.round(ex * (1 + m2) * 100) / 100 : ""],
+      [], ["Rechnungsadresse"], ...(B.re || []).filter(x => x).map(x => [x]), [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x])];
+    const pos = [["Pos.", "Anzahl", "Bund", "Länge"]].concat(hoRows().map((r, i2) => [i2 + 1, hoAnz(r), r.b || "", r.l || ""]));
+    psaDl(xlsxFile((best ? "Bestellung" : "Anfrage") + " Bundhose Aviator " + psaDat() + ".xlsx", [{ name: "Positionen", rows: pos }, { name: best ? "Bestellung" : "Offerte", rows: kopf }]), say);
+  };
   app.querySelectorAll("#ho-lief [data-l]").forEach(b2 => b2.onclick = () => { HSTATE.liw = b2.dataset.l; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".hoart [data-k]").forEach(b2 => b2.onclick = () => { HSTATE.k = b2.dataset.k; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".horow[data-i]").forEach(row => {
@@ -1984,7 +2063,7 @@ async function hoPdf() {
   const xr = M + CW + GAP;
   const hinw = best
     ? ["Bitte liefern Sie die oben aufgeführten Hosen an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
-    : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), (S.note || "")];
+    : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), "Bitte bestätigen Sie uns die Offerte."];
   const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
   const ah = 24 + hl.length * 10 + 8;
   let yr = y;
@@ -2071,6 +2150,7 @@ function bsView() {
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
     ${psaLiefBtn(BSTATE.liw, "bs-lief")}
+    <div class="row"><button class="btn" id="bs-xls">Als Excel</button></div>
     <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
@@ -2083,6 +2163,16 @@ function bsView() {
     if (e1) e1.textContent = bsSum("l1"); if (e2) e2.textContent = bsSum("l2");
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
+  };
+  document.getElementById("bs-xls").onclick = () => {
+    const B = BSEED || {}, li = psaLief(BSTATE.liw);
+    const kopf = [["Bestellung", BSTATE.art || "Namensschild-Klett"], ["Datum", new Date().toLocaleDateString("de-CH")],
+      ["Grösse 1", BSTATE.g1], ["Stück", bsSum("l1")], ["Grösse 2", BSTATE.g2], ["Stück", bsSum("l2")],
+      ["Total", bsSum("l1") + bsSum("l2")], [], ["Rechnungsadresse"], ...(BSTATE.re || []).filter(x => x).map(x => [x]),
+      [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x]), [], ["Hinweis", BSTATE.hin || ""]];
+    const namen = [["Stk.", "Vorname", "Nachname", BSTATE.g1, BSTATE.g2, "Markiert"]].concat(
+      bsList().filter(r => bsName(r)).map(r => [bsStk(r), r.v || "", r.n || "", r.a ? "x" : "", r.b ? "x" : "", r.m ? "gelb" : ""]));
+    psaDl(xlsxFile("Bestellung Namensschilder " + psaDat() + ".xlsx", [{ name: "Namen", rows: namen }, { name: "Bestellung", rows: kopf }]), say);
   };
   app.querySelectorAll("#bs-lief [data-l]").forEach(b2 => b2.onclick = () => { BSTATE.liw = b2.dataset.l; bsSave(); bsBuild(0); bsView(); });
   const impBox = document.getElementById("bs-imp");
