@@ -10,7 +10,7 @@
   }
   function run(code) {
     const s = document.createElement("script"); s.text = code; document.head.appendChild(s);
-    const y = document.createElement("script"); y.src = "sync.js?v=1.301"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.301"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.301"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.301"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
+    const y = document.createElement("script"); y.src = "sync.js?v=1.302"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.302"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.302"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.302"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
   }
   async function tryCode(code, remember) {
     const plain = await decrypt(code);

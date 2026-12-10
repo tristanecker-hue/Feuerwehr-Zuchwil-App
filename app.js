@@ -1,4 +1,4 @@
-const APP_VERSION = "1.301";
+const APP_VERSION = "1.302";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1727,6 +1727,7 @@ function bsMigrate() {
 }
 const bsMailB = () => (BSTATE.mailB != null && BSTATE.mailB !== "" ? BSTATE.mailB : ((BSEED || {}).mailBetreff || "Bestellung Feuerwehr Zuchwil"));
 const bsMailT = () => (BSTATE.mailT != null && BSTATE.mailT !== "" ? BSTATE.mailT : ((BSEED || {}).mailText || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan"));
+const bsAlle = f => { const L = bsList().filter(r => bsName(r)); return !!L.length && L.every(r => r[f]); };
 const bsList = () => { bsMigrate(); return BSTATE.nm; };
 const bsRows = k => bsList().filter(r => bsName(r) && (k === "l1" ? r.a : r.b));
 const bsSum = k => bsRows(k).reduce((a2, r) => a2 + bsStk(r), 0);
@@ -2215,6 +2216,12 @@ function bsView() {
   app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
     <div class="nsleg">${[["psa-m20.jpg", BSTATE.g1, "20", "bs-t1", "l1"], ["psa-m25.jpg", BSTATE.g2, "25", "bs-t2", "l2"]].map(([bi, t, nr, id, k]) => `<div class="nslegi"><img class="nsmuster" src="${bi}" alt="Muster ${esc(t)}" data-m="${bi}"><b>${nr}</b><span>${esc(t)} · <span id="${id}">${bsSum(k)}</span> Stk.</span></div>`).join("")}</div>
     <p class="foot">Pro Name ankreuzen, welche Grösse er braucht – 20 oder 25, beide geht auch. Mit <b>!</b> markierst du Namen, die ungewohnt aussehen: sie werden im PDF gelb hinterlegt.</p>
+    ${bsList().length ? `<div class="nsrow2 nsall">
+      <input class="nss" id="bs-allstk" inputmode="numeric" placeholder="Stk." aria-label="Stückzahl für alle" value="">
+      <span class="nsalllab">Für alle Namen setzen</span>
+      <button class="nstog${bsAlle("a") ? " on" : ""}" id="bs-alla" data-f="a" aria-pressed="${bsAlle("a")}">20</button>
+      <button class="nstog${bsAlle("b") ? " on" : ""}" id="bs-allb" data-f="b" aria-pressed="${bsAlle("b")}">25</button>
+      <span></span><span></span></div>` : ""}
     <div class="nslist">${zeilen || '<p class="foot">Noch keine Namen erfasst.</p>'}</div>
     <div class="row"><button class="btn" id="bs-add">Name hinzufügen</button></div>
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
@@ -2363,7 +2370,10 @@ function bsView() {
     catch (e) { say(e.message || "Die Liste konnte nicht gelesen werden."); }
   };
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
-  app.querySelectorAll(".nsrow2").forEach(row => {
+  const astk = document.getElementById("bs-allstk");
+  if (astk) astk.oninput = () => { const v = astk.value.trim(); if (!/^\d*$/.test(v)) return; bsList().forEach(r => { if (bsName(r)) r.s = v || "1"; }); bsSave(); bsBuild(0); const pos = astk.selectionStart; bsView(); const n2 = document.getElementById("bs-allstk"); if (n2) { n2.value = v; n2.focus(); try { n2.setSelectionRange(pos, pos); } catch (e) {} } };
+  ["a", "b"].forEach(f => { const b2 = document.getElementById("bs-all" + f); if (!b2) return; b2.onclick = () => { const an = !bsAlle(f); bsList().forEach(r => { if (bsName(r)) r[f] = an ? 1 : 0; }); bsSave(); bsBuild(0); bsView(); }; });
+  app.querySelectorAll(".nsrow2:not(.nsall)").forEach(row => {
     const i2 = +row.dataset.i, L = bsList();
     const f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { L[i2][key] = el.value; tot(); bsSave(); bsBuild(); }; };
     f(".nss", "s"); f(".nsv", "v"); f(".nsn", "n");
