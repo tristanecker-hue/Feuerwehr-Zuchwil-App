@@ -1,4 +1,4 @@
-const APP_VERSION = "1.285";
+const APP_VERSION = "1.286";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1845,7 +1845,8 @@ function hoView() {
       <input class="hoa" value="${esc(r.a == null ? "" : r.a)}" placeholder="0" aria-label="Anzahl" inputmode="numeric">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("");
   const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal();
-  app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann die Anfrage als PDF ausgeben.</p></section>
+  app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann als PDF ausgeben.</p></section>
+    <div class="row hoart">${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
     ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div><div class="wf"><span>Ausführung</span><b>${esc(S.aus || "")}</b></div></div>` : ""}
     <div class="horow hohead"><span>Bund</span><span>Länge</span><span>Anzahl</span><span></span></div>
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
@@ -1857,9 +1858,10 @@ function hoView() {
   const msg = document.getElementById("ho-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
   const sum = () => {
     const k = hoTotal(), ex = k * preis, mws = ex * mw;
-    document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}` : "");
+    document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
   };
   sum();
+  app.querySelectorAll(".hoart [data-k]").forEach(b2 => b2.onclick = () => { HSTATE.k = b2.dataset.k; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".horow[data-i]").forEach(row => {
     const i = +row.dataset.i;
     const f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { HSTATE.r[i][key] = el.value; sum(); hoSave(); hoBuild(); }; };
@@ -1908,102 +1910,129 @@ function hoBuild(ms) {
 
 async function hoPdf() {
   const S = (await hoSeed()) || HSEED || {};
+  await bsSeedLoad();
+  const B = BSEED || {};
   const IM = await bsImgs();
-  const W = 595, H = 842, M = 54, TW = W - 2 * M;
-  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.45 0.47 0.5", LINE = "0.82 0.82 0.82", TOTBG = "0.984 0.914 0.918", BLAU = "0.03 0.27 0.6";
+  const best = (HSTATE.k || "best") === "best";
+  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
   const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
   const esc2 = t => t.replace(/[\\()]/g, "\\$&");
   const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
-  const ops = [], used = [];
+  const wrap = (t, size, bold, w) => { const out = []; let line2 = ""; fix(t).split(" ").forEach(word => { const x = line2 ? line2 + " " + word : word; if (wid(x, size, bold) > w && line2) { out.push(line2); line2 = word; } else line2 = x; }); if (line2) out.push(line2); return out; };
+  const pages = []; let ops = null;
   const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
-  const txtR = (t, xr, Y, size, bold, col) => txt(t, xr - wid(t, size, bold), Y, size, bold, col);
+  const txtR = (t, xr2, Y, size, bold, col) => txt(t, xr2 - wid(t, size, bold), Y, size, bold, col);
   const txtC = (t, xc, Y, size, bold, col) => txt(t, xc - wid(t, size, bold) / 2, Y, size, bold, col);
   const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
   const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
   const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const newPage = () => { ops = []; pages.push(ops); };
+  newPage();
 
-  let y = H - 68;
+  const rows = hoRows(), n = hoTotal();
+  const titel = (best ? "Bestellung " : "Anfrage ") + (S.art || "Bundhose Aviator");
   img(IM.logo, W - M - 100, H - 70, 100);
-  txt("Feuerwehr Zuchwil", M, y, 15, true, RED);
-  y -= 24;
+  const tl = wrap(titel, 16, true, TW - 118);
+  let y = H - 68;
+  tl.forEach((t, i2) => { txt(t, M, y - i2 * 18, 16, true, RED); });
+  y -= (tl.length - 1) * 18 + 20;
+  txt("Farbe " + (S.far || "–") + "   ·   " + (S.aus || ""), M, y, 9, false, GREY);
+  y -= 16;
   rect(M, y, TW, 4.5, RED);
-  y -= 42;
-  txt(S.tit || "Anfrage", M, y, 11.5, true, DARK);
-  line(M, y - 6, W - M, y - 6, LINE, .8);
-  y -= 24;
-  txt(S.ein || "", M, y, 9, false, TXT);
-  y -= 26;
-  [["Artikel", S.art], ["Farbe", S.far], ["Ausführung", S.aus]].forEach(([k, v]) => { if (!v) return; txt(k, M, y, 9, false, GREY); txt(String(v), M + 108, y, 9, false, TXT); y -= 14; });
-  y -= 12;
+  y -= 22;
 
-  const CW = (TW - 22) / 2, xr = M + CW + 22;
-  /* Positionen */
+  /* Adressen */
+  const re = (B.re || []).filter(x => (x || "").trim()), li = (B.li || []).filter(x => (x || "").trim());
+  const bh = 24 + Math.max(re.length, li.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i2) => txt(z, x + 10, y - 30 - i2 * 12.6, 9, i2 === 0, TXT)); };
+  adr(M, "Rechnungsadresse", re);
+  adr(M + CW + GAP, "Lieferadresse", li);
+  y -= bh + 14;
+
+  /* Übersicht links */
   let yl = y;
-  rect(M, yl - 17, CW, 17, DARK);
-  [["Pos.", 8], ["Anzahl", 62], ["Bund", 128], ["Länge", 196]].forEach(([t, dx]) => txt(t, M + dx, yl - 12, 8.5, true, "1 1 1"));
-  yl -= 17;
-  hoRows().forEach((r, i) => {
-    txtC(String(i + 1), M + 18, yl - 12, 9, false, TXT);
-    txtC(String(hoAnz(r)), M + 78, yl - 12, 9, false, TXT);
-    txtC(String(r.b || ""), M + 142, yl - 12, 9, false, TXT);
-    txtC(String(r.l || ""), M + 208, yl - 12, 9, false, TXT);
-    yl -= 17;
-    line(M, yl, M + CW, yl, LINE, .5);
-  });
-
-  /* Zusammenfassung */
-  const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal(), ex = n * preis, mws = ex * mw;
-  let yr = y;
-  rect(xr, yr - 17, CW, 17, DARK);
-  txt("Zusammenfassung", xr + 8, yr - 12, 8.5, true, "1 1 1");
-  txtR("CHF", xr + CW - 8, yr - 12, 8.5, true, "1 1 1");
-  yr -= 17;
-  const zl = (a, b, opt) => {
-    if (opt === "tot") rect(xr, yr - 17, CW, 17, TOTBG);
-    txt(a, xr + 8, yr - 12, 9, opt === "tot", opt === "tot" ? RED : TXT);
-    txtR(b, xr + CW - 8, yr - 12, 9, opt === "tot", opt === "tot" ? RED : TXT);
-    yr -= 17;
-    line(xr, yr, xr + CW, yr, opt === "tot" ? RED : LINE, opt === "tot" ? 1 : .5);
+  rect(M, yl - 16, CW, 16, DARK);
+  txt("Übersicht", M + 8, yl - 11.5, 9, true, "1 1 1");
+  txtR("Anzahl", M + CW - 8, yl - 11.5, 9, true, "1 1 1");
+  yl -= 16;
+  line(M, yl, M + CW, yl, LINE, .6);
+  const zl = (a2, b2, tot) => {
+    const h = 16;
+    if (tot) rect(M, yl - h, CW, h, TOTBG);
+    const tx = wrap(a2, 9, !!tot, CW - 90);
+    txt(tx[0], M + 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    txtR(String(b2), M + CW - 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    yl -= h;
+    line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
   };
-  line(xr, yr, xr + CW, yr, LINE, .5);
-  zl("Anzahl total", n + " Stück");
-  if (preis) {
-    zl("Preis pro Stk. exkl. MwSt.", hoChf(preis));
-    zl("MwSt. " + (mw * 100).toFixed(1).replace(".0", "") + "% pro Stk.", hoChf(preis * mw));
-    zl("Preis pro Stk. inkl. MwSt.", hoChf(preis * (1 + mw)));
-    yr -= 10;
-    zl("Total exkl. MwSt.", hoChf(ex));
-    zl("MwSt. Total", hoChf(mws));
-    zl("Total inkl. MwSt.", hoChf(ex + mws), "tot");
-  }
-  if (S.note) { yr -= 16; txt(S.note, xr + 8, yr, 8, false, GREY); yr -= 12; }
+  zl("Farbe", S.far || "–");
+  zl("Grössen", rows.length + (rows.length === 1 ? " Position" : " Positionen"));
+  zl("Total", n + " Stück", true);
 
-  /* Grussformel und Signatur */
-  y = Math.min(yl, yr) - 46;
-  if (y < 300) y = 300;
-  txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 32;
-  (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 13; });
-  y -= 10;
-  const lh = img(IM.logo, M, y - 26, 96); y -= (lh || 26) + 14;
-  (S.adr || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 13; });
-  y -= 8;
-  (S.kon || []).forEach((t, i) => { const bl = i > 0; txt(t, M, y, 9, false, bl ? BLAU : TXT); if (bl) line(M, y - 2.5, M + wid(t, 9, false), y - 2.5, BLAU, .5); y -= 13; });
-  txtC(S.fuss || "Feuerwehr Zuchwil", W / 2, M - 14, 7.5, false, GREY);
+  /* Hinweis rechts */
+  const xr = M + CW + GAP;
+  const hinw = best
+    ? ["Bitte liefern Sie die oben aufgeführten Hosen an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
+    : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), (S.note || "")];
+  const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
+  const ah = 24 + hl.length * 10 + 8;
+  let yr = y;
+  rect(xr, yr - ah, CW, ah, GELB);
+  txt(best ? "Bestellung" : "Offerte", xr + 10, yr - 15, 9, true, RED);
+  hl.forEach((t, i2) => txt(t, xr + 10, yr - 29 - i2 * 10, 7.8, false, RED));
+  yr -= ah;
+
+  y = Math.min(yl, yr) - 18;
+  if ((B.kon || "").trim()) { txt(B.kon, M, y - 8, 8.5, false, BLAU); line(M, y - 10.5, M + wid(B.kon, 8.5, false), y - 10.5, BLAU, .5); y -= 22; }
+
+  /* Positionen */
+  const RH = 15, THEAD = 15;
+  rect(M, y - 16, TW, 16, DARK);
+  txt("Positionen" + (best ? "" : " der Anfrage"), M + 8, y - 11.5, 9, true, "1 1 1");
+  y -= 16 + 4;
+  const kopf = () => {
+    rect(M, y - THEAD, TW, THEAD, RED);
+    [["Pos.", 10], ["Anzahl", 70], ["Bund", 170], ["Länge", 260]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    y -= THEAD;
+  };
+  kopf();
+  rows.forEach((r, i2) => {
+    if (y - RH < M + 40) { newPage(); y = H - 60; kopf(); }
+    txt(String(i2 + 1), M + 12, y - 10.5, 8.5, false, GREY);
+    txt(String(hoAnz(r)), M + 76, y - 10.5, 8.5, false, TXT);
+    txt(String(r.b || ""), M + 172, y - 10.5, 8.5, false, TXT);
+    txt(String(r.l || ""), M + 262, y - 10.5, 8.5, false, TXT);
+    y -= RH;
+    line(M, y, W - M, y, LINE, .5);
+  });
+  y -= 22;
+  txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
+  (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
+
+  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Bundhose Aviator") + " · " + new Date().toLocaleDateString("de-CH");
+  pages.forEach((pg, i2) => {
+    const sv = ops; ops = pg;
+    txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i2 + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY);
+    ops = sv;
+  });
 
   const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
-  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
-  const st = ops.join("\n"), ci = objs.length + 1, pi = objs.length;
-  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
-  objs[2] = `<< /Type /Pages /Kids [${pi} 0 R] /Count 1 >>`;
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i2) => `/Im${i2 + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const kids = [];
+  pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
   let out = "%PDF-1.4\n"; const off = [];
-  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  objs.slice(1).forEach((ob, i2) => { off.push(out.length); out += `${i2 + 1} 0 obj\n${ob}\nendobj\n`; });
   const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  const u = new Uint8Array(out.length); for (let i2 = 0; i2 < out.length; i2++) u[i2] = out.charCodeAt(i2) & 255;
   const d = new Date(), p2 = x => String(x).padStart(2, "0");
-  return new File([u], "Anfrage Bundhose Aviator " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
+  return new File([u], (best ? "Bestellung" : "Anfrage") + " Bundhose Aviator " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
 }
 
 function psaView() {
