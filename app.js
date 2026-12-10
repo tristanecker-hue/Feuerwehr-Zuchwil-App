@@ -1,4 +1,4 @@
-const APP_VERSION = "1.293";
+const APP_VERSION = "1.294";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1659,6 +1659,11 @@ function psaDl(f, say) {
   setTimeout(() => URL.revokeObjectURL(u), 60000);
   if (say) say("Excel erstellt: " + f.name);
 }
+function psaMailOutlook(betreff, text, to, say, file) {
+  if (file) { const u = URL.createObjectURL(file), a3 = document.createElement("a"); a3.href = u; a3.download = file.name; document.body.appendChild(a3); a3.click(); a3.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  location.href = "mailto:" + encodeURIComponent(to || "") + "?subject=" + encodeURIComponent(betreff) + "&body=" + encodeURIComponent(text);
+  if (say) say("Outlook öffnet mit Adresse, Betreff und Text. Das PDF musst du dort noch anhängen – es liegt in deinen Dateien.");
+}
 function psaMail(file, betreff, text, to, say) {
   const kopiert = t => { try { if (navigator.clipboard && t) { const r = navigator.clipboard.writeText(t); if (r && r.catch) r.catch(() => {}); } return !!t; } catch (e) { return false; } };
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -2202,12 +2207,19 @@ function bsView() {
   };
   const mf = document.getElementById("bs-mailto");
   if (mf) mf.oninput = () => { BSTATE.mail = mf.value.trim(); bsSave(); };
-  document.getElementById("bs-mail").onclick = () => {
+  document.getElementById("bs-mail").onclick = async () => {
     if (!bereit()) return;
     const B2 = BSEED || {}, n2 = bsSum("l1") + bsSum("l2");
-    psaMail(BSFILE, B2.mailBetreff || "Bestellung Namensschilder",
-      B2.mailText || psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett).", "", "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
-      BSTATE.mail, say);
+    const betr = B2.mailBetreff || "Bestellung Namensklett";
+    const txt = B2.mailText || psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett).", "", "Viele Grüsse", "Tristan"]);
+    const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: [BSFILE] }));
+    if ((BSTATE.mail || "").trim() && kannTeilen) {
+      const w = await impWahl("<b>Mail senden</b><br>Mit Anhang gibt iOS die Adresse nicht mit, mit Adresse fehlt der Anhang.",
+        [["anh", "PDF anhängen", "primary"], ["adr", "Mit Adresse"], ["x", "Abbrechen", "ghost"]]);
+      if (w === "x") return;
+      if (w === "adr") { psaMailOutlook(betr, txt, BSTATE.mail, say, BSFILE); return; }
+    }
+    psaMail(BSFILE, betr, txt, BSTATE.mail, say);
   };
   document.getElementById("bs-xls").onclick = () => {
     const B = BSEED || {}, li = psaLief(BSTATE.liw);
