@@ -1,4 +1,4 @@
-const APP_VERSION = "1.280";
+const APP_VERSION = "1.281";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1833,20 +1833,15 @@ function bsView() {
   const impBox = document.getElementById("bs-imp");
   const impSetz = (rows, f, ersetzen) => {
     const L = bsList();
-    if (ersetzen) L.forEach(r => { r[f] = 0; });
+    if (ersetzen && f) L.forEach(r => { r[f] = 0; });
     const key = r => (r.v || "").trim().toLowerCase() + "|" + (r.n || "").trim().toLowerCase();
     rows.forEach(r => {
       if (!bsName(r)) return;
       const alt = L.find(x => key(x) === key(r));
-      if (alt) { alt[f] = 1; if (r.s && r.s !== "1") alt.s = r.s; }
+      if (alt) { if (f) alt[f] = 1; if (r.s && r.s !== "1") alt.s = r.s; }
       else L.push({ s: r.s || "1", v: r.v || "", n: r.n || "", a: f === "a" ? 1 : 0, b: f === "b" ? 1 : 0 });
     });
-    BSTATE.nm = L.filter(r => bsName(r) && (r.a || r.b));
-  };
-  const impFertig = (k, liste, n) => {
-    impSetz(liste, k === "l1" ? "a" : "b", true); bsSave(); bsBuild(0); bsView();
-    const m2 = document.getElementById("bs-msg");
-    if (m2) { m2.hidden = false; m2.textContent = n + (n === 1 ? " Name übernommen" : " Namen übernommen") + " bei " + (k === "l1" ? BSTATE.g1 : BSTATE.g2) + "."; }
+    BSTATE.nm = L.filter(r => bsName(r));
   };
   const impWahl = (titel, opts) => {
     impBox.hidden = false;
@@ -1855,33 +1850,23 @@ function bsView() {
     return new Promise(res => impBox.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { impBox.hidden = true; impBox.innerHTML = ""; res(b2.dataset.z); }));
   };
   const impAbl = async res => {
-    const kurz = l => l.slice(0, 3).map(r => (r.v + " " + r.n).trim()).join(", ") + (l.length > 3 ? " …" : "");
-    const beide = !!(res.beide && res.l1.length && res.l2.length);
+    const beide = !!(res.beide && (res.l1.length || res.l2.length));
     const alle = res.beide ? res.l1.concat(res.l2) : res.list;
-    const kopf = "<b>" + alle.length + (alle.length === 1 ? " Name" : " Namen") + " gefunden</b> · " + esc(kurz(alle)) + "<br>Für welches Namens-Klett?";
-    const opts = [];
-    if (beide) opts.push(["beide", "Beide (" + res.l1.length + " / " + res.l2.length + ")", "primary"]);
-    opts.push(["l1", BSTATE.g1], ["l2", BSTATE.g2], ["x", "Abbrechen", "ghost"]);
-    const z = await impWahl(kopf, opts);
-    if (z === "x") return;
-    if (z === "beide") {
-      const alt = bsRows("l1").length + bsRows("l2").length;
-      if (alt) { const w = await impWahl("Es sind schon " + alt + " Namen erfasst.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]); if (w === "x") return;
-        const ers = w !== "anh"; impSetz(res.l1, "a", ers); impSetz(res.l2, "b", ers); }
-      else { impSetz(res.l1, "a", true); impSetz(res.l2, "b", true); }
-      bsSave(); bsBuild(0); bsView();
-      const m3 = document.getElementById("bs-msg"); if (m3) { m3.hidden = false; m3.textContent = (bsRows("l1").length + bsRows("l2").length) + " Namen erfasst, auf beide Grössen verteilt."; }
-      return;
-    }
-    let neu = res.beide ? (z === "l1" ? res.l1 : res.l2) : res.list;
-    if (!neu.length) neu = alle;
-    const alt = bsRows(z);
-    if (alt.length) {
-      const w = await impWahl("Bei " + esc(z === "l1" ? BSTATE.g1 : BSTATE.g2) + " stehen schon " + alt.length + " Namen.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]);
+    if (!alle.length) { say("In der Liste wurden keine Namen gefunden."); return; }
+    let ersetzen = true;
+    if (bsList().length) {
+      const w = await impWahl("<b>" + alle.length + (alle.length === 1 ? " Name" : " Namen") + " gefunden.</b><br>Es sind schon " + bsList().length + " Namen erfasst.",
+        [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]);
       if (w === "x") return;
-      if (w === "anh") { impSetz(neu, z === "l1" ? "a" : "b", false); bsSave(); bsBuild(0); bsView(); const m4 = document.getElementById("bs-msg"); if (m4) { m4.hidden = false; m4.textContent = neu.length + " Namen ergänzt bei " + (z === "l1" ? BSTATE.g1 : BSTATE.g2) + "."; } }
-      else impFertig(z, neu, neu.length);
-    } else impFertig(z, neu, neu.length);
+      ersetzen = w === "ers";
+    }
+    if (ersetzen) BSTATE.nm = [];
+    if (beide) { impSetz(res.l1, "a", false); impSetz(res.l2, "b", false); }
+    else impSetz(alle, "", false);
+    bsSave(); bsBuild(0); bsView();
+    const m2 = document.getElementById("bs-msg");
+    if (m2) { m2.hidden = false; m2.textContent = alle.length + (alle.length === 1 ? " Name übernommen. " : " Namen übernommen. ") + (beide ? "Die Grössen aus der Liste sind angekreuzt – du kannst sie anpassen." : "Jetzt bei jedem Namen 20 oder 25 ankreuzen."); }
+    const r1 = app.querySelector(".nsrow2"); if (r1) r1.scrollIntoView({ block: "center" });
   };
   document.getElementById("bs-file").onchange = async ev => {
     const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
@@ -1911,7 +1896,7 @@ function bsView() {
     BSTATE.nm = []; bsSave(); bsBuild(0); bsView();
   };
   const leer = () => !bsRows("l1").length && !bsRows("l2").length;
-  const bereit = () => { if (leer()) { say("Trage zuerst mindestens einen Namen ein."); return false; } if (!BSFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); bsBuild(0); return false; } return true; };
+  const bereit = () => { if (leer()) { say(bsList().length ? "Kreuze zuerst bei mindestens einem Namen 20 oder 25 an." : "Trage zuerst mindestens einen Namen ein."); return false; } if (!BSFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); bsBuild(0); return false; } return true; };
   document.getElementById("bs-pdf").onclick = () => {
     if (!bereit()) return;
     const u = URL.createObjectURL(BSFILE), w = window.open(u, "_blank");
