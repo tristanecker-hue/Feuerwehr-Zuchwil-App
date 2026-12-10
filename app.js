@@ -1,4 +1,4 @@
-const APP_VERSION = "1.277";
+const APP_VERSION = "1.278";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1767,7 +1767,7 @@ async function bsImport(file, k, say) {
       const a1 = bsFromRows(s1.rows).all, a2 = bsFromRows(s2.rows).all;
       if (a1.length || a2.length) return { beide: true, l1: a1, l2: a2, q: "Blätter «" + s1.name + "» und «" + s2.name + "»" };
     }
-    const ziel = k === "l1" ? (s1 || sheets[0]) : (s2 || sheets[0]);
+    const ziel = (k === "l2" ? s2 : s1) || sheets[0];
     const r = bsFromRows(ziel.rows);
     if (r.byG) return { beide: true, l1: r.byG.l1, l2: r.byG.l2, q: "Spalte «Grösse»" };
     if (!r.all.length) throw new Error("Im Blatt «" + ziel.name + "» wurden keine Namen gefunden.");
@@ -1796,7 +1796,7 @@ function bsView() {
       <input class="nsv" value="${esc(r.v || "")}" placeholder="Vorname" aria-label="Vorname" autocomplete="off">
       <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
-    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden class="nsfile" data-k="${k}"></label></div>`;
+    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
   const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
   app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
     ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
@@ -1806,7 +1806,8 @@ function bsView() {
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
-    <div class="row"><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
+    <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
+    <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
 
   const msg = document.getElementById("bs-msg");
@@ -1818,31 +1819,52 @@ function bsView() {
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
-  app.querySelectorAll(".nsfile").forEach(inp => inp.onchange = async ev => {
-    const f = ev.target.files && ev.target.files[0], k = inp.dataset.k; ev.target.value = "";
+  const impBox = document.getElementById("bs-imp");
+  const impFertig = (k, liste, n) => {
+    BSTATE[k] = liste; bsSave(); bsBuild(0); bsView();
+    const m2 = document.getElementById("bs-msg");
+    if (m2) { m2.hidden = false; m2.textContent = n + (n === 1 ? " Name übernommen" : " Namen übernommen") + " bei " + (k === "l1" ? BSTATE.g1 : BSTATE.g2) + "."; }
+  };
+  const impWahl = (titel, opts) => {
+    impBox.hidden = false;
+    impBox.innerHTML = `<p>${titel}</p><div class="row">${opts.map(([v, t, cls]) => `<button class="btn ${cls || ""}" data-z="${v}">${esc(t)}</button>`).join("")}</div>`;
+    impBox.scrollIntoView({ block: "center" });
+    return new Promise(res => impBox.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { impBox.hidden = true; impBox.innerHTML = ""; res(b2.dataset.z); }));
+  };
+  const impAbl = async res => {
+    const kurz = l => l.slice(0, 3).map(r => (r.v + " " + r.n).trim()).join(", ") + (l.length > 3 ? " …" : "");
+    const beide = !!(res.beide && res.l1.length && res.l2.length);
+    const alle = res.beide ? res.l1.concat(res.l2) : res.list;
+    const kopf = "<b>" + alle.length + (alle.length === 1 ? " Name" : " Namen") + " gefunden</b> · " + esc(kurz(alle)) + "<br>Für welches Namens-Klett?";
+    const opts = [];
+    if (beide) opts.push(["beide", "Beide (" + res.l1.length + " / " + res.l2.length + ")", "primary"]);
+    opts.push(["l1", BSTATE.g1], ["l2", BSTATE.g2], ["x", "Abbrechen", "ghost"]);
+    const z = await impWahl(kopf, opts);
+    if (z === "x") return;
+    if (z === "beide") {
+      const alt = bsRows("l1").length + bsRows("l2").length;
+      if (alt) { const w = await impWahl("Es sind schon " + alt + " Namen erfasst.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]); if (w === "x") return;
+        if (w === "anh") { BSTATE.l1 = bsRows("l1").concat(res.l1); BSTATE.l2 = bsRows("l2").concat(res.l2); } else { BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; } }
+      else { BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; }
+      bsSave(); bsBuild(0); bsView();
+      const m3 = document.getElementById("bs-msg"); if (m3) { m3.hidden = false; m3.textContent = (bsRows("l1").length + bsRows("l2").length) + " Namen erfasst, auf beide Grössen verteilt."; }
+      return;
+    }
+    let neu = res.beide ? (z === "l1" ? res.l1 : res.l2) : res.list;
+    if (!neu.length) neu = alle;
+    const alt = bsRows(z);
+    if (alt.length) {
+      const w = await impWahl("Bei " + esc(z === "l1" ? BSTATE.g1 : BSTATE.g2) + " stehen schon " + alt.length + " Namen.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]);
+      if (w === "x") return;
+      impFertig(z, w === "anh" ? alt.concat(neu) : neu, neu.length);
+    } else impFertig(z, neu, neu.length);
+  };
+  document.getElementById("bs-file").onchange = async ev => {
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
     if (!f) return;
-    try {
-      const res = await bsImport(f, k, say);
-      const kurz = l => l.slice(0, 3).map(r => (r.v + " " + r.n).trim()).join(", ") + (l.length > 3 ? " …" : "");
-      if (res.beide && (res.l1.length || res.l2.length)) {
-        const frage = res.q + ": " + res.l1.length + " Namen für " + BSTATE.g1 + " und " + res.l2.length + " für " + BSTATE.g2 + ".\n\nBeide Listen übernehmen? Die bisherigen Namen werden ersetzt.";
-        if (confirm(frage)) {
-          BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; bsSave(); bsBuild(0); bsView();
-          const m3 = document.getElementById("bs-msg"); if (m3) { m3.hidden = false; m3.textContent = (res.l1.length + res.l2.length) + " Namen übernommen, auf beide Grössen verteilt."; }
-          return;
-        }
-        res.list = (k === "l1" ? res.l1 : res.l2);
-        if (!res.list.length) { say("Für diese Grösse stehen in der Liste keine Namen."); return; }
-      }
-      const neu = res.list;
-      const alt = (BSTATE[k] || []).filter(r => (r.v || "").trim() || (r.n || "").trim());
-      let liste;
-      if (!alt.length) { if (!confirm(res.q + ": " + neu.length + (neu.length === 1 ? " Name" : " Namen") + " gefunden (" + kurz(neu) + ").\n\nÜbernehmen?")) return; liste = neu; }
-      else liste = confirm(neu.length + " Namen gefunden (" + kurz(neu) + ").\n\nOK ersetzt die bisherigen " + alt.length + " Namen, Abbrechen hängt sie an.") ? neu : alt.concat(neu);
-      BSTATE[k] = liste; bsSave(); bsBuild(0); bsView();
-      const m2 = document.getElementById("bs-msg"); if (m2) { m2.hidden = false; m2.textContent = neu.length + " Namen übernommen."; }
-    } catch (e) { say(e.message || "Die Liste konnte nicht gelesen werden."); }
-  });
+    try { await impAbl(await bsImport(f, "l1", say)); }
+    catch (e) { say(e.message || "Die Liste konnte nicht gelesen werden."); }
+  };
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
   app.querySelectorAll(".nslist").forEach(box => {
     const k = box.dataset.k;

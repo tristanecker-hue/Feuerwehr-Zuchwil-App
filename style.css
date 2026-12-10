@@ -786,3 +786,5 @@ body.ifon { overflow: hidden; }
 .nshead h3.zh { margin: 0; }
 .nshead .foot { margin: 2px 0 0; }
 .nsmuster { flex: none; width: 44%; max-width: 190px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: zoom-in; }
+.nschoose p { margin: 0 0 8px; }
+.nschoose .row { margin: 0; flex-wrap: wrap; }
