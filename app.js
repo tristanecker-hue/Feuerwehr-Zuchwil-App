@@ -1,4 +1,4 @@
-const APP_VERSION = "1.284";
+const APP_VERSION = "1.285";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1793,12 +1793,226 @@ async function bsImport(file, k, say) {
   return { beide: false, list: r.all, q: "Liste" };
 }
 
+/* ---------- PSA: Hüsler Berufskleidung, Anfrage Bundhosen Aviator ---------- */
+let HSEED = null;
+let HSTATE = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-hose") || "null"); if (x && x.r) return x; } catch (e) {} return { r: [], t: 0 }; })();
+let hoT = 0;
+function hoSave() {
+  HSTATE.t = Date.now();
+  try { localStorage.setItem("fwz-hose", JSON.stringify(HSTATE)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(hoT); hoT = setTimeout(() => { FWZ.setDoc("hosen_aviator", HSTATE).catch(() => {}); }, 900);
+}
+async function hoPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const x = await FWZ.getDoc("hosen_aviator"); if (x && x.r && (x.t || 0) > (HSTATE.t || 0)) { HSTATE = x; try { localStorage.setItem("fwz-hose", JSON.stringify(HSTATE)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+async function hoSeed() {
+  if (HSEED) return HSEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("psa-hose.enc"); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    return HSEED = JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) { return null; }
+}
+const hoAnz = r => { const n = parseInt(r.a, 10); return n > 0 ? n : 0; };
+const hoRows = () => HSTATE.r.filter(r => hoAnz(r) > 0 && (r.b || "").trim());
+const hoTotal = () => hoRows().reduce((x, r) => x + hoAnz(r), 0);
+const hoChf = n => (Math.round(n * 100) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "’");
+
+function husView() {
+  state.mod = null; state.sub = null; state.view = "hus"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Anfragen und Bestellungen bei Hüsler Berufskleidung.</p></section>
+    <div class="menu"><button class="mbtn main" id="hus-av">Bestellung Aviator Hosen</button></div>`;
+  document.getElementById("hus-av").onclick = () => hoView();
+  window.scrollTo(0, 0);
+}
+
+function hoView() {
+  state.mod = null; state.sub = null; state.view = "ho"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const S = HSEED || {};
+  if (!HSTATE.r.length && S.groessen) HSTATE.r = S.groessen.map(([b, l]) => ({ b, l, a: "" }));
+  const zeilen = HSTATE.r.map((r, i) => `<div class="horow" data-i="${i}">
+      <input class="hob" value="${esc(r.b || "")}" placeholder="Bund" aria-label="Bund" inputmode="numeric">
+      <input class="hol" value="${esc(r.l || "")}" placeholder="Länge" aria-label="Länge" inputmode="numeric">
+      <input class="hoa" value="${esc(r.a == null ? "" : r.a)}" placeholder="0" aria-label="Anzahl" inputmode="numeric">
+      <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("");
+  const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal();
+  app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann die Anfrage als PDF ausgeben.</p></section>
+    ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div><div class="wf"><span>Ausführung</span><b>${esc(S.aus || "")}</b></div></div>` : ""}
+    <div class="horow hohead"><span>Bund</span><span>Länge</span><span>Anzahl</span><span></span></div>
+    <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
+    <div class="row"><button class="btn" id="ho-add">Grösse hinzufügen</button></div>
+    <div class="note" id="ho-sum"></div>
+    <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-share">Teilen</button><button class="btn" id="ho-print">Drucken</button></div>
+    <div class="row"><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
+    <div class="note" id="ho-msg" hidden></div>`;
+  const msg = document.getElementById("ho-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const sum = () => {
+    const k = hoTotal(), ex = k * preis, mws = ex * mw;
+    document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}` : "");
+  };
+  sum();
+  app.querySelectorAll(".horow[data-i]").forEach(row => {
+    const i = +row.dataset.i;
+    const f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { HSTATE.r[i][key] = el.value; sum(); hoSave(); hoBuild(); }; };
+    f(".hob", "b"); f(".hol", "l"); f(".hoa", "a");
+    row.querySelector(".nsdel").onclick = () => { HSTATE.r.splice(i, 1); hoSave(); hoBuild(0); hoView(); };
+  });
+  document.getElementById("ho-add").onclick = () => {
+    const letzte = HSTATE.r[HSTATE.r.length - 1];
+    HSTATE.r.push({ b: "", l: letzte ? letzte.l : "82", a: "" }); hoSave(); hoView();
+    const rows = app.querySelectorAll(".horow[data-i]"), last = rows[rows.length - 1];
+    if (last) { last.querySelector(".hob").focus(); last.scrollIntoView({ block: "center" }); }
+  };
+  document.getElementById("ho-clr").onclick = () => { if (!confirm("Alle Anzahlen auf leer setzen?")) return; HSTATE.r.forEach(r => r.a = ""); hoSave(); hoBuild(0); hoView(); };
+  const bereit = () => { if (!hoRows().length) { say("Trage zuerst bei mindestens einer Grösse eine Anzahl ein."); return false; } if (!HOFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); hoBuild(0); return false; } return true; };
+  document.getElementById("ho-pdf").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(HOFILE), w = window.open(u, "_blank");
+    if (!w) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
+  };
+  document.getElementById("ho-share").onclick = () => {
+    if (!bereit()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [HOFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen» und dort das Teilen-Symbol."); return; }
+    navigator.share({ files: [HOFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich. Nutze «PDF öffnen»."); });
+  };
+  document.getElementById("ho-print").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(HOFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
+  };
+  hoBuild(0);
+  hoPull().then(ok => { if (ok && state.view === "ho") hoView(); });
+  if (!HSEED) hoSeed().then(sd => { if (sd && state.view === "ho") hoView(); });
+  window.scrollTo(0, 0);
+}
+
+let HOFILE = null, hoBT = 0;
+function hoBuild(ms) {
+  clearTimeout(hoBT);
+  hoBT = setTimeout(() => { if (!hoRows().length) { HOFILE = null; return; } hoPdf().then(f => { HOFILE = f; }).catch(() => { HOFILE = null; }); }, ms == null ? 500 : ms);
+}
+
+async function hoPdf() {
+  const S = (await hoSeed()) || HSEED || {};
+  const IM = await bsImgs();
+  const W = 595, H = 842, M = 54, TW = W - 2 * M;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.45 0.47 0.5", LINE = "0.82 0.82 0.82", TOTBG = "0.984 0.914 0.918", BLAU = "0.03 0.27 0.6";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const ops = [], used = [];
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const txtR = (t, xr, Y, size, bold, col) => txt(t, xr - wid(t, size, bold), Y, size, bold, col);
+  const txtC = (t, xc, Y, size, bold, col) => txt(t, xc - wid(t, size, bold) / 2, Y, size, bold, col);
+  const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+
+  let y = H - 68;
+  img(IM.logo, W - M - 100, H - 70, 100);
+  txt("Feuerwehr Zuchwil", M, y, 15, true, RED);
+  y -= 24;
+  rect(M, y, TW, 4.5, RED);
+  y -= 42;
+  txt(S.tit || "Anfrage", M, y, 11.5, true, DARK);
+  line(M, y - 6, W - M, y - 6, LINE, .8);
+  y -= 24;
+  txt(S.ein || "", M, y, 9, false, TXT);
+  y -= 26;
+  [["Artikel", S.art], ["Farbe", S.far], ["Ausführung", S.aus]].forEach(([k, v]) => { if (!v) return; txt(k, M, y, 9, false, GREY); txt(String(v), M + 108, y, 9, false, TXT); y -= 14; });
+  y -= 12;
+
+  const CW = (TW - 22) / 2, xr = M + CW + 22;
+  /* Positionen */
+  let yl = y;
+  rect(M, yl - 17, CW, 17, DARK);
+  [["Pos.", 8], ["Anzahl", 62], ["Bund", 128], ["Länge", 196]].forEach(([t, dx]) => txt(t, M + dx, yl - 12, 8.5, true, "1 1 1"));
+  yl -= 17;
+  hoRows().forEach((r, i) => {
+    txtC(String(i + 1), M + 18, yl - 12, 9, false, TXT);
+    txtC(String(hoAnz(r)), M + 78, yl - 12, 9, false, TXT);
+    txtC(String(r.b || ""), M + 142, yl - 12, 9, false, TXT);
+    txtC(String(r.l || ""), M + 208, yl - 12, 9, false, TXT);
+    yl -= 17;
+    line(M, yl, M + CW, yl, LINE, .5);
+  });
+
+  /* Zusammenfassung */
+  const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal(), ex = n * preis, mws = ex * mw;
+  let yr = y;
+  rect(xr, yr - 17, CW, 17, DARK);
+  txt("Zusammenfassung", xr + 8, yr - 12, 8.5, true, "1 1 1");
+  txtR("CHF", xr + CW - 8, yr - 12, 8.5, true, "1 1 1");
+  yr -= 17;
+  const zl = (a, b, opt) => {
+    if (opt === "tot") rect(xr, yr - 17, CW, 17, TOTBG);
+    txt(a, xr + 8, yr - 12, 9, opt === "tot", opt === "tot" ? RED : TXT);
+    txtR(b, xr + CW - 8, yr - 12, 9, opt === "tot", opt === "tot" ? RED : TXT);
+    yr -= 17;
+    line(xr, yr, xr + CW, yr, opt === "tot" ? RED : LINE, opt === "tot" ? 1 : .5);
+  };
+  line(xr, yr, xr + CW, yr, LINE, .5);
+  zl("Anzahl total", n + " Stück");
+  if (preis) {
+    zl("Preis pro Stk. exkl. MwSt.", hoChf(preis));
+    zl("MwSt. " + (mw * 100).toFixed(1).replace(".0", "") + "% pro Stk.", hoChf(preis * mw));
+    zl("Preis pro Stk. inkl. MwSt.", hoChf(preis * (1 + mw)));
+    yr -= 10;
+    zl("Total exkl. MwSt.", hoChf(ex));
+    zl("MwSt. Total", hoChf(mws));
+    zl("Total inkl. MwSt.", hoChf(ex + mws), "tot");
+  }
+  if (S.note) { yr -= 16; txt(S.note, xr + 8, yr, 8, false, GREY); yr -= 12; }
+
+  /* Grussformel und Signatur */
+  y = Math.min(yl, yr) - 46;
+  if (y < 300) y = 300;
+  txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 32;
+  (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 13; });
+  y -= 10;
+  const lh = img(IM.logo, M, y - 26, 96); y -= (lh || 26) + 14;
+  (S.adr || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 13; });
+  y -= 8;
+  (S.kon || []).forEach((t, i) => { const bl = i > 0; txt(t, M, y, 9, false, bl ? BLAU : TXT); if (bl) line(M, y - 2.5, M + wid(t, 9, false), y - 2.5, BLAU, .5); y -= 13; });
+  txtC(S.fuss || "Feuerwehr Zuchwil", W / 2, M - 14, 7.5, false, GREY);
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const st = ops.join("\n"), ci = objs.length + 1, pi = objs.length;
+  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
+  objs[2] = `<< /Type /Pages /Kids [${pi} 0 R] /Count 1 >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  const d = new Date(), p2 = x => String(x).padStart(2, "0");
+  return new File([u], "Anfrage Bundhose Aviator " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
+}
+
 function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-klett">Bestellung Klett Namen</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-klett">Bestellung Klett Namen</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button></div>`;
   document.getElementById("psa-klett").onclick = () => bsView();
+  document.getElementById("psa-hus").onclick = () => husView();
   window.scrollTo(0, 0);
 }
 
@@ -3043,6 +3257,8 @@ async function lektionen(m, el) {
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
   if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return psaView();
+  if (state.view === "ho") return husView();
+  if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
   if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
 /* ---------- Anmeldepflicht ---------- */

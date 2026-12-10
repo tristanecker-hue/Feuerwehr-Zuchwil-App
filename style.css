@@ -805,3 +805,7 @@ body.ifon { overflow: hidden; }
 .nsrole.off { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
 .nstog.gelb.on { background: #ffe694; border-color: #e3c257; color: #6b5200; }
 .nsrow2 .nsdel { height: 34px; font-size: 16px; }
+.horow { display: grid; grid-template-columns: 1fr 1fr 1fr 28px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.horow input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
+.hohead { margin-top: 14px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.hohead span { padding-left: 4px; }
