@@ -1,4 +1,4 @@
-const APP_VERSION = "1.274";
+const APP_VERSION = "1.275";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1643,7 +1643,7 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-klett">Bestellung Klett</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-klett">Bestellung Klett Namen</button></div>`;
   document.getElementById("psa-klett").onclick = () => bsView();
   window.scrollTo(0, 0);
 }
@@ -1658,7 +1658,7 @@ function bsView() {
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
     <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
   const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
-  app.innerHTML = `<section class="hero"><h1>Bestellung Klett</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
+  app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
     ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
     ${liste("l1")}
     ${kopf("l2", BSTATE.g2, "psa-m25.jpg", "bs-t2")}
