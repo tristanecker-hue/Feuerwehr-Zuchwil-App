@@ -1,4 +1,4 @@
-const APP_VERSION = "1.281";
+const APP_VERSION = "1.283";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1760,9 +1760,15 @@ function bsFromRows(rows) {
       bsParseText(txt.join(";")).forEach(x => { if (!bsNoName(x.v, x.n)) all.push(x); });
     });
   }
-  return { all, byG: hatG ? byG : null };
+  return { all, byG: hatG ? byG : null, kopf: iV >= 0 };
 }
 const bsTextRows = t => String(t || "").split(/\r?\n/).map(l => l.replace(/^﻿/, "").split(/[;\t]/).map(x => x.trim()));
+function bsSplitRows(t) {
+  let rows = bsTextRows(t).filter(r => r.join("").trim());
+  const mehr = rows.filter(r => r.filter(x => x).length > 1).length;
+  if (rows.length && mehr < rows.length / 2) rows = String(t || "").split(/\r?\n/).map(l => l.trim().split(/\s*,\s*|\s+/).filter(x => x !== "")).filter(r => r.length);
+  return rows;
+}
 async function bsImport(file, k, say) {
   const nm = (file.name || "").toLowerCase();
   const mm = t => { const m = String(t || "").match(/(\d+)\s*mm\s*$/); return m ? +m[1] : 0; };
@@ -1781,11 +1787,14 @@ async function bsImport(file, k, say) {
     const ziel = (k === "l2" ? s2 : s1) || sheets[0];
     const r = bsFromRows(ziel.rows);
     if (r.byG) return { beide: true, l1: r.byG.l1, l2: r.byG.l2, q: "Spalte «Grösse»" };
+    if (!r.kopf && ziel.rows.some(x => x.filter(y => (y || "").trim()).length > 1)) return { beide: false, list: r.all, roh: ziel.rows, q: "Blatt «" + ziel.name + "»" };
     if (!r.all.length) throw new Error("Im Blatt «" + ziel.name + "» wurden keine Namen gefunden.");
     return { beide: false, list: r.all, q: "Blatt «" + ziel.name + "»" };
   }
-  const r = bsFromRows(bsTextRows(await file.text()));
+  const roh = bsSplitRows(await file.text());
+  const r = bsFromRows(roh);
   if (r.byG) return { beide: true, l1: r.byG.l1, l2: r.byG.l2, q: "Spalte «Grösse»" };
+  if (!r.kopf && roh.some(x => x.filter(y => (y || "").trim()).length > 1)) return { beide: false, list: r.all, roh, q: "Liste" };
   if (!r.all.length) throw new Error("In der Liste wurden keine Namen gefunden.");
   return { beide: false, list: r.all, q: "Liste" };
 }
@@ -1849,8 +1858,59 @@ function bsView() {
     impBox.scrollIntoView({ block: "center" });
     return new Promise(res => impBox.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { impBox.hidden = true; impBox.innerHTML = ""; res(b2.dataset.z); }));
   };
+  const ROLLEN = [["x", "Ignorieren"], ["v", "Vorname"], ["n", "Nachname"], ["s", "Stk."]];
+  const impBauen = (rows, rollen) => {
+    const out = [];
+    rows.forEach(r => {
+      const hol = rol => { const i2 = rollen.indexOf(rol); return i2 < 0 ? "" : (r[i2] || "").trim(); };
+      const v = hol("v"), n = hol("n"), st = hol("s");
+      if (bsNoName(v || n, n)) return;
+      out.push({ s: /^\d+$/.test(st) ? st : "1", v, n });
+    });
+    return out;
+  };
+  const impMap = rows => {
+    const sp = Math.min(6, rows.reduce((m, r) => Math.max(m, r.length), 0));
+    const RANG = /^(sdt|gfr|kpl|wm|fw|four|lt|oblt|hptm|maj|of|uof|adf|hr|frau)\.?$/i;
+    const rollen = [];
+    for (let c = 0; c < sp; c++) {
+      const w = rows.map(r => (r[c] || "").trim()).filter(Boolean);
+      if (!w.length) { rollen.push("x"); continue; }
+      if (w.filter(x => /^\d+$/.test(x)).length > w.length * .7) rollen.push("s");
+      else if (w.filter(x => RANG.test(x)).length > w.length * .5) rollen.push("x");
+      else rollen.push("");
+    }
+    const offen = rollen.map((r, i2) => r === "" ? i2 : -1).filter(i2 => i2 >= 0);
+    const rang = rollen.some((r, i2) => r === "x" && rows.some(z => RANG.test((z[i2] || "").trim())));
+    if (offen.length >= 2) { rollen[offen[0]] = rang ? "n" : "v"; rollen[offen[1]] = rang ? "v" : "n"; offen.slice(2).forEach(i2 => rollen[i2] = "x"); }
+    else offen.forEach(i2 => rollen[i2] = "v");
+    return new Promise(res2 => {
+      const zeichne = () => {
+        const vor = rows.filter(r => r.join("").trim()).slice(0, 4);
+        impBox.hidden = false;
+        impBox.innerHTML = `<p><b>Spalten zuordnen</b><br>Tippe auf eine Überschrift, bis die richtige Rolle steht.</p>
+          <div class="nsmapw"><table class="nsmapt"><tr>${rollen.map((rl, c) => `<th><button class="nsrole${rl === "x" ? " off" : ""}" data-c="${c}">${esc((ROLLEN.find(x => x[0] === rl) || ROLLEN[0])[1])}</button></th>`).join("")}</tr>
+          ${vor.map(r => `<tr>${rollen.map((rl, c) => `<td class="${rl === "x" ? "aus" : ""}">${esc(r[c] || "")}</td>`).join("")}</tr>`).join("")}</table></div>
+          <p class="foot">${impBauen(rows, rollen).length} Namen, z. B. ${esc(impBauen(rows, rollen).slice(0, 2).map(x => (x.v + " " + x.n).trim()).join(", ")) || "–"}</p>
+          <div class="row"><button class="btn primary" data-z="ok">Übernehmen</button><button class="btn ghost" data-z="x">Abbrechen</button></div>`;
+        impBox.querySelectorAll(".nsrole").forEach(b2 => b2.onclick = () => {
+          const c = +b2.dataset.c, i2 = ROLLEN.findIndex(x => x[0] === rollen[c]);
+          rollen[c] = ROLLEN[(i2 + 1) % ROLLEN.length][0];
+          if (rollen[c] !== "x") rollen.forEach((r2, j2) => { if (j2 !== c && r2 === rollen[c]) rollen[j2] = "x"; });
+          zeichne();
+        });
+        impBox.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => {
+          if (b2.dataset.z === "ok" && !impBauen(rows, rollen).length) { const w = impBox.querySelector(".foot"); if (w) { w.textContent = "Noch keine Namen: setze eine Spalte auf Vorname oder Nachname."; w.style.color = "var(--bad)"; } return; }
+          impBox.hidden = true; impBox.innerHTML = ""; res2(b2.dataset.z === "ok" ? impBauen(rows, rollen) : null);
+        });
+      };
+      zeichne();
+      impBox.scrollIntoView({ block: "center" });
+    });
+  };
   const impAbl = async res => {
     const beide = !!(res.beide && (res.l1.length || res.l2.length));
+    if (res.roh) { const g = await impMap(res.roh); if (!g) return; res.list = g; }
     const alle = res.beide ? res.l1.concat(res.l2) : res.list;
     if (!alle.length) { say("In der Liste wurden keine Namen gefunden."); return; }
     let ersetzen = true;

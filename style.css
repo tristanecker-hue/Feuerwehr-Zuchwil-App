@@ -797,3 +797,9 @@ body.ifon { overflow: hidden; }
 .nslegi b { display: inline-block; width: 26px; text-align: center; border-radius: 8px; background: var(--red); color: var(--red-ink); font-size: .8rem; padding: 2px 0; }
 .nslegi span { font-size: .8rem; color: var(--muted); }
 .nslegi .nsmuster { width: 100%; max-width: none; }
+.nsmapw { overflow-x: auto; margin: 6px 0; }
+.nsmapt { border-collapse: collapse; width: 100%; font-size: .85rem; }
+.nsmapt th, .nsmapt td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; white-space: nowrap; }
+.nsmapt td.aus { color: var(--muted); text-decoration: line-through; }
+.nsrole { width: 100%; border: 0; background: var(--red); color: var(--red-ink); border-radius: 8px; font: inherit; font-size: .78rem; font-weight: 700; padding: 5px 6px; cursor: pointer; }
+.nsrole.off { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
