@@ -809,3 +809,6 @@ body.ifon { overflow: hidden; }
 .horow input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
 .hohead { margin-top: 14px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .hohead span { padding-left: 4px; }
+.row.lief { align-items: center; flex-wrap: wrap; }
+.lieft { width: 100%; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.row.lief .btn { flex: 1; min-width: 130px; }

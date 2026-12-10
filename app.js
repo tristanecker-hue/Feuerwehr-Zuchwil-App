@@ -1,4 +1,4 @@
-const APP_VERSION = "1.286";
+const APP_VERSION = "1.287";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1603,11 +1603,16 @@ async function bsSeedLoad() {
     return BSEED = JSON.parse(new TextDecoder().decode(pt));
   } catch (e) { return null; }
 }
+const psaLief = w => { const B = BSEED || {}; return w === "b" && B.li2 ? B.li2 : (B.li || []); };
+const psaLiefN = w => { const B = BSEED || {}; return w === "b" ? (B.li2N || "Magazin") : (B.liN || "Narzissenweg"); };
+const psaLiefBtn = (w, id) => `<div class="row lief" id="${id}"><span class="lieft">Lieferadresse</span>${["a", "b"].map(v => `<button class="btn${(w || "a") === v ? " primary" : ""}" data-l="${v}">${esc(psaLiefN(v))}</button>`).join("")}</div>`;
+
 function bsSeedFill() {
   if (!BSEED) return false;
   let ch = false;
   ["art", "g1", "g2", "kon", "hin"].forEach(f => { if (BSEED[f] && BSTATE[f] !== BSEED[f]) { BSTATE[f] = BSEED[f]; ch = true; } });
-  ["re", "li"].forEach(f => { if (BSEED[f] && (BSTATE[f] || []).join("|") !== BSEED[f].join("|")) { BSTATE[f] = BSEED[f].slice(); ch = true; } });
+  ["re"].forEach(f => { if (BSEED[f] && (BSTATE[f] || []).join("|") !== BSEED[f].join("|")) { BSTATE[f] = BSEED[f].slice(); ch = true; } });
+  if (BSTATE.li) { delete BSTATE.li; ch = true; }
   return ch;
 }
 let BSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-bs") || "null"); if (o && (o.nm || o.l1)) { const x = Object.assign(BS_DEF(), o); if (o.nm) delete x.l1, delete x.l2; return x; } } catch (e) {} return BS_DEF(); })();
@@ -1846,6 +1851,7 @@ function hoView() {
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("");
   const preis = +S.preis || 0, mw = +S.mwst || 0, n = hoTotal();
   app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann als PDF ausgeben.</p></section>
+    ${psaLiefBtn(HSTATE.liw, "ho-lief")}
     <div class="row hoart">${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
     ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div><div class="wf"><span>Ausführung</span><b>${esc(S.aus || "")}</b></div></div>` : ""}
     <div class="horow hohead"><span>Bund</span><span>Länge</span><span>Anzahl</span><span></span></div>
@@ -1861,6 +1867,7 @@ function hoView() {
     document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
   };
   sum();
+  app.querySelectorAll("#ho-lief [data-l]").forEach(b2 => b2.onclick = () => { HSTATE.liw = b2.dataset.l; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".hoart [data-k]").forEach(b2 => b2.onclick = () => { HSTATE.k = b2.dataset.k; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".horow[data-i]").forEach(row => {
     const i = +row.dataset.i;
@@ -1898,7 +1905,7 @@ function hoView() {
   };
   hoBuild(0);
   hoPull().then(ok => { if (ok && state.view === "ho") hoView(); });
-  if (!HSEED) hoSeed().then(sd => { if (sd && state.view === "ho") hoView(); });
+  if (!HSEED || !BSEED) Promise.all([hoSeed(), bsSeedLoad()]).then(() => { if (state.view === "ho") hoView(); });
   window.scrollTo(0, 0);
 }
 
@@ -1946,7 +1953,7 @@ async function hoPdf() {
   y -= 22;
 
   /* Adressen */
-  const re = (B.re || []).filter(x => (x || "").trim()), li = (B.li || []).filter(x => (x || "").trim());
+  const re = (B.re || []).filter(x => (x || "").trim()), li = psaLief(HSTATE.liw).filter(x => (x || "").trim());
   const bh = 24 + Math.max(re.length, li.length, 1) * 12.6 + 8;
   const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i2) => txt(z, x + 10, y - 30 - i2 * 12.6, 9, i2 === 0, TXT)); };
   adr(M, "Rechnungsadresse", re);
@@ -2063,6 +2070,7 @@ function bsView() {
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
+    ${psaLiefBtn(BSTATE.liw, "bs-lief")}
     <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
@@ -2076,6 +2084,7 @@ function bsView() {
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
+  app.querySelectorAll("#bs-lief [data-l]").forEach(b2 => b2.onclick = () => { BSTATE.liw = b2.dataset.l; bsSave(); bsBuild(0); bsView(); });
   const impBox = document.getElementById("bs-imp");
   const impSetz = (rows, f, ersetzen) => {
     const L = bsList();
@@ -2270,7 +2279,7 @@ async function bsPdf() {
   y -= 22;
 
   /* Adressblöcke */
-  const re = (BSTATE.re || []).filter(x => (x || "").trim()), li = (BSTATE.li || []).filter(x => (x || "").trim());
+  const re = (BSTATE.re || []).filter(x => (x || "").trim()), li = psaLief(BSTATE.liw).filter(x => (x || "").trim());
   const bh = 24 + Math.max(re.length, li.length) * 12.6 + 8;
   const adr = (x, tit, list) => {
     rect(x, y - bh, CW, bh, BOX);
