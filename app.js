@@ -1,4 +1,4 @@
-const APP_VERSION = "1.275";
+const APP_VERSION = "1.277";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1639,6 +1639,146 @@ function bsBuild(ms) {
   bsBT = setTimeout(() => { if (!bsRows("l1").length && !bsRows("l2").length) { BSFILE = null; return; } bsPdf().then(f => { BSFILE = f; }).catch(() => { BSFILE = null; }); }, ms == null ? 500 : ms);
 }
 
+/* Namen aus einer Liste einlesen: Excel (.xlsx), CSV oder Textdatei */
+const BS_KOPF = /^(stk|stück|stueck|pos\.?|anzahl|vorname|nachname|name|total)\b/i;
+function bsParseText(t) {
+  const out = [];
+  String(t || "").split(/\r?\n/).forEach(raw => {
+    let l = raw.replace(/^﻿/, "").trim();
+    if (!l || BS_KOPF.test(l)) return;
+    let s2 = "1", v = "", n = "";
+    if (/^[^,;\t]+,\s+[^,;\t]+$/.test(l)) { const q = l.split(","); v = q[1].trim(); n = q[0].trim(); }
+    else {
+      let parts = l.split(/[;,\t]/).map(x => x.trim()).filter(x => x !== "");
+      if (parts.length >= 2) {
+        if (/^\d+$/.test(parts[0]) && parts.length >= 3) { s2 = parts[0]; parts = parts.slice(1); }
+        v = parts[0]; n = parts.slice(1).join(" ");
+      } else {
+        const m = l.match(/^(\d+)\s*[x×]?\s+(.*)$/);
+        if (m) { s2 = m[1]; l = m[2].trim(); }
+        const w = l.split(/\s+/);
+        v = w[0] || ""; n = w.slice(1).join(" ");
+      }
+    }
+    if (v || n) out.push({ s: s2, v, n });
+  });
+  return out;
+}
+async function bsZip(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(buf);
+  let eo = -1;
+  for (let i = b.length - 22; i >= 0 && i > b.length - 70000; i--) if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 5 && b[i + 3] === 6) { eo = i; break; }
+  if (eo < 0) throw new Error("Die Datei ist keine gültige Excel-Datei.");
+  const cnt = dv.getUint16(eo + 10, true); let off = dv.getUint32(eo + 16, true);
+  const ent = {};
+  for (let i = 0; i < cnt; i++) {
+    const meth = dv.getUint16(off + 10, true), csz = dv.getUint32(off + 20, true);
+    const nl = dv.getUint16(off + 28, true), el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true);
+    const lo = dv.getUint32(off + 42, true);
+    const nm = new TextDecoder().decode(b.slice(off + 46, off + 46 + nl));
+    const lnl = dv.getUint16(lo + 26, true), lel = dv.getUint16(lo + 28, true), ds = lo + 30 + lnl + lel;
+    ent[nm] = { meth, data: b.slice(ds, ds + csz) };
+    off += 46 + nl + el + cl;
+  }
+  return async nm => {
+    const e = ent[nm]; if (!e) return "";
+    if (e.meth === 0) return new TextDecoder().decode(e.data);
+    if (typeof DecompressionStream !== "function") throw new Error("Dieses Gerät kann keine Excel-Dateien lesen. Nimm eine CSV- oder Textdatei.");
+    return await new Response(new Blob([e.data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  };
+}
+const bsCol = r => { let c = 0; for (const ch of (r.match(/^[A-Z]+/) || [""])[0]) c = c * 26 + (ch.charCodeAt(0) - 64); return c - 1; };
+async function bsXlsx(buf) {
+  const read = await bsZip(buf);
+  const sst = [];
+  const ssx = await read("xl/sharedStrings.xml");
+  (ssx.match(/<si>[\s\S]*?<\/si>/g) || []).forEach(si => sst.push((si.match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map(t => t.replace(/<[^>]+>/g, "")).join("")));
+  const wb = await read("xl/workbook.xml");
+  const namen = (wb.match(/<sheet [^>]*\/>/g) || []).map(x => (x.match(/name="([^"]*)"/) || [])[1] || "");
+  const unesc = t => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  const sheets = [];
+  for (let i = 1; i <= Math.max(namen.length, 1); i++) {
+    let xml = ""; try { xml = await read("xl/worksheets/sheet" + i + ".xml"); } catch (e) {}
+    if (!xml) continue;
+    const rows = [];
+    (xml.match(/<row[^>]*>[\s\S]*?<\/row>/g) || []).forEach(rw => {
+      const cells = [];
+      (rw.match(/<c [^>]*(?:\/>|>[\s\S]*?<\/c>)/g) || []).forEach(c => {
+        const ref = (c.match(/r="([A-Z]+\d+)"/) || [])[1] || "", typ = (c.match(/t="([^"]*)"/) || [])[1] || "";
+        let val = "";
+        if (typ === "inlineStr") val = (c.match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1] || "";
+        else { const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1]; if (v != null) val = typ === "s" ? (sst[+v] || "") : v; }
+        if (ref) cells[bsCol(ref)] = unesc(val).trim();
+      });
+      if (cells.some(x => (x || "").trim())) rows.push(cells);
+    });
+    if (rows.length) sheets.push({ name: namen[i - 1] || "Blatt " + i, rows });
+  }
+  return sheets;
+}
+const bsNoName = (v, n) => { const t = ((v || "") + " " + (n || "")).trim(); return !t || !v || BS_KOPF.test(t) || /^total\b/i.test(t) || /^[\d.,\s]+$/.test(t); };
+function bsFromRows(rows) {
+  let iS = -1, iV = -1, iN = -1, iG = -1, start = 0;
+  rows.forEach((r, i2) => {
+    if (iV >= 0) return;
+    const low = r.map(x => (x || "").toLowerCase().trim());
+    const v = low.findIndex(x => x === "vorname"), n = low.findIndex(x => x === "nachname");
+    if (v >= 0 && n >= 0) {
+      iV = v; iN = n;
+      iS = low.findIndex(x => /^(stk|stück|stueck|anzahl)/.test(x));
+      iG = low.findIndex(x => /^(gr[öoe]+sse|größe|mm|sorte|typ)/.test(x));
+      start = i2 + 1;
+    }
+  });
+  const all = [], byG = { l1: [], l2: [] };
+  let hatG = false;
+  const zahl = t => { const m = String(t || "").match(/(\d+)\s*mm|^\s*(\d+)\s*$/); return m ? +(m[1] || m[2]) : 0; };
+  if (iV >= 0) {
+    rows.slice(start).forEach(r => {
+      const v = (r[iV] || "").trim(), n = (r[iN] || "").trim();
+      if (bsNoName(v, n)) return;
+      const st = iS >= 0 ? (r[iS] || "").trim() : "";
+      const row = { s: /^\d+$/.test(st) ? st : "1", v, n };
+      all.push(row);
+      if (iG >= 0) { const g = zahl(r[iG]); if (g) { hatG = true; byG[g >= 23 ? "l2" : "l1"].push(row); } }
+    });
+  } else {
+    rows.forEach(r => {
+      const txt = r.filter(x => (x || "").trim());
+      if (!txt.length) return;
+      bsParseText(txt.join(";")).forEach(x => { if (!bsNoName(x.v, x.n)) all.push(x); });
+    });
+  }
+  return { all, byG: hatG ? byG : null };
+}
+const bsTextRows = t => String(t || "").split(/\r?\n/).map(l => l.replace(/^﻿/, "").split(/[;\t]/).map(x => x.trim()));
+async function bsImport(file, k, say) {
+  const nm = (file.name || "").toLowerCase();
+  const mm = t => { const m = String(t || "").match(/(\d+)\s*mm\s*$/); return m ? +m[1] : 0; };
+  const g1 = mm(BSTATE.g1) || 20, g2 = mm(BSTATE.g2) || 25;
+  if (/\.xlsx?$/.test(nm)) {
+    if (nm.endsWith(".xls")) throw new Error("Altes Excel-Format (.xls) geht nicht. Speichere die Datei als .xlsx oder .csv.");
+    say("Excel wird gelesen …");
+    const sheets = await bsXlsx(await file.arrayBuffer());
+    if (!sheets.length) throw new Error("In der Datei stehen keine Namen.");
+    const bl = g => sheets.find(sh => sh.name.includes(String(g)));
+    const s1 = bl(g1), s2 = bl(g2);
+    if (s1 && s2 && s1 !== s2) {
+      const a1 = bsFromRows(s1.rows).all, a2 = bsFromRows(s2.rows).all;
+      if (a1.length || a2.length) return { beide: true, l1: a1, l2: a2, q: "Blätter «" + s1.name + "» und «" + s2.name + "»" };
+    }
+    const ziel = k === "l1" ? (s1 || sheets[0]) : (s2 || sheets[0]);
+    const r = bsFromRows(ziel.rows);
+    if (r.byG) return { beide: true, l1: r.byG.l1, l2: r.byG.l2, q: "Spalte «Grösse»" };
+    if (!r.all.length) throw new Error("Im Blatt «" + ziel.name + "» wurden keine Namen gefunden.");
+    return { beide: false, list: r.all, q: "Blatt «" + ziel.name + "»" };
+  }
+  const r = bsFromRows(bsTextRows(await file.text()));
+  if (r.byG) return { beide: true, l1: r.byG.l1, l2: r.byG.l2, q: "Spalte «Grösse»" };
+  if (!r.all.length) throw new Error("In der Liste wurden keine Namen gefunden.");
+  return { beide: false, list: r.all, q: "Liste" };
+}
+
 function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
@@ -1656,7 +1796,7 @@ function bsView() {
       <input class="nsv" value="${esc(r.v || "")}" placeholder="Vorname" aria-label="Vorname" autocomplete="off">
       <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
-    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
+    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden class="nsfile" data-k="${k}"></label></div>`;
   const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
   app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
     ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
@@ -1678,6 +1818,31 @@ function bsView() {
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
+  app.querySelectorAll(".nsfile").forEach(inp => inp.onchange = async ev => {
+    const f = ev.target.files && ev.target.files[0], k = inp.dataset.k; ev.target.value = "";
+    if (!f) return;
+    try {
+      const res = await bsImport(f, k, say);
+      const kurz = l => l.slice(0, 3).map(r => (r.v + " " + r.n).trim()).join(", ") + (l.length > 3 ? " …" : "");
+      if (res.beide && (res.l1.length || res.l2.length)) {
+        const frage = res.q + ": " + res.l1.length + " Namen für " + BSTATE.g1 + " und " + res.l2.length + " für " + BSTATE.g2 + ".\n\nBeide Listen übernehmen? Die bisherigen Namen werden ersetzt.";
+        if (confirm(frage)) {
+          BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; bsSave(); bsBuild(0); bsView();
+          const m3 = document.getElementById("bs-msg"); if (m3) { m3.hidden = false; m3.textContent = (res.l1.length + res.l2.length) + " Namen übernommen, auf beide Grössen verteilt."; }
+          return;
+        }
+        res.list = (k === "l1" ? res.l1 : res.l2);
+        if (!res.list.length) { say("Für diese Grösse stehen in der Liste keine Namen."); return; }
+      }
+      const neu = res.list;
+      const alt = (BSTATE[k] || []).filter(r => (r.v || "").trim() || (r.n || "").trim());
+      let liste;
+      if (!alt.length) { if (!confirm(res.q + ": " + neu.length + (neu.length === 1 ? " Name" : " Namen") + " gefunden (" + kurz(neu) + ").\n\nÜbernehmen?")) return; liste = neu; }
+      else liste = confirm(neu.length + " Namen gefunden (" + kurz(neu) + ").\n\nOK ersetzt die bisherigen " + alt.length + " Namen, Abbrechen hängt sie an.") ? neu : alt.concat(neu);
+      BSTATE[k] = liste; bsSave(); bsBuild(0); bsView();
+      const m2 = document.getElementById("bs-msg"); if (m2) { m2.hidden = false; m2.textContent = neu.length + " Namen übernommen."; }
+    } catch (e) { say(e.message || "Die Liste konnte nicht gelesen werden."); }
+  });
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
   app.querySelectorAll(".nslist").forEach(box => {
     const k = box.dataset.k;
