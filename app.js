@@ -1,4 +1,4 @@
-const APP_VERSION = "1.270";
+const APP_VERSION = "1.271";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1633,6 +1633,11 @@ const bsStk = r => { const n = parseInt(r.s, 10); return n > 0 ? n : 1; };
 const bsRows = k => (BSTATE[k] || []).filter(r => (r.v || "").trim() || (r.n || "").trim());
 const bsSum = k => bsRows(k).reduce((a, r) => a + bsStk(r), 0);
 const bsDate = () => new Date().toLocaleDateString("de-CH");
+let BSFILE = null, bsBT = 0;
+function bsBuild(ms) {
+  clearTimeout(bsBT);
+  bsBT = setTimeout(() => { if (!bsRows("l1").length && !bsRows("l2").length) { BSFILE = null; return; } bsPdf().then(f => { BSFILE = f; }).catch(() => { BSFILE = null; }); }, ms == null ? 500 : ms);
+}
 
 function bsView() {
   state.mod = null; state.sub = null; state.view = "bs"; backBtn.hidden = false;
@@ -1646,8 +1651,7 @@ function bsView() {
   const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
   const adr = (k, tit) => `<details class="wgrp"><summary><span>${esc(tit)}</span><b>${(BSTATE[k] || []).length}</b></summary>
     <div class="nsadr" data-k="${k}">${(BSTATE[k] || []).map((z, i) => `<input class="nsa" data-i="${i}" value="${esc(z)}" aria-label="${esc(tit)} Zeile ${i + 1}">`).join("")}</div></details>`;
-  app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellung Namensschilder: ausfüllen und als PDF exportieren. Eingaben werden automatisch gespeichert.</p></section>
-    <div class="wform"><label class="wf"><span>Artikel</span><input id="bs-art" value="${esc(BSTATE.art)}"></label></div>
+  app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellung ${esc(BSTATE.art || "Namensschilder")}: ausfüllen und als PDF exportieren. Eingaben werden automatisch gespeichert.</p></section>
     ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
     ${liste("l1")}
     ${kopf("l2", BSTATE.g2, "psa-m25.jpg", "bs-t2")}
@@ -1658,23 +1662,26 @@ function bsView() {
     <div class="wform"><label class="wf"><span>Hinweis für den Lieferanten</span><textarea id="bs-hin" rows="3">${esc(BSTATE.hin)}</textarea></label>
       <label class="wf"><span>Rückfragen</span><input id="bs-kon" value="${esc(BSTATE.kon)}"></label></div>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
-    <div class="row"><button class="btn primary" id="bs-pdf">PDF erstellen</button><button class="btn" id="bs-share">Teilen</button><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
+    <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
+    <div class="row"><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note" id="bs-msg" hidden></div>`;
 
   const msg = document.getElementById("bs-msg");
+  bsBuild(0);
   const say = t => { msg.hidden = !t; msg.textContent = t || ""; };
   const tot = () => {
     document.getElementById("bs-t1").textContent = bsSum("l1");
     document.getElementById("bs-t2").textContent = bsSum("l2");
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
+    bsBuild();
   };
-  [["bs-art", "art"], ["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
-    const el = document.getElementById(id); el.oninput = () => { BSTATE[k] = el.value; bsSave(); };
+  [["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
+    const el = document.getElementById(id); el.oninput = () => { BSTATE[k] = el.value; bsSave(); bsBuild(); };
   });
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
   app.querySelectorAll(".nsadr").forEach(box => {
     const k = box.dataset.k;
-    box.querySelectorAll(".nsa").forEach(i => i.oninput = () => { BSTATE[k][+i.dataset.i] = i.value; bsSave(); });
+    box.querySelectorAll(".nsa").forEach(i => i.oninput = () => { BSTATE[k][+i.dataset.i] = i.value; bsSave(); bsBuild(); });
   });
   app.querySelectorAll(".nslist").forEach(box => {
     const k = box.dataset.k;
@@ -1693,19 +1700,27 @@ function bsView() {
     if (!confirm("Alle eingetragenen Namen löschen? Adressen und Grössen bleiben.")) return;
     BSTATE.l1 = []; BSTATE.l2 = []; bsSave(); bsView();
   };
+  const leer = () => !bsRows("l1").length && !bsRows("l2").length;
+  const bereit = () => { if (leer()) { say("Trage zuerst mindestens einen Namen ein."); return false; } if (!BSFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); bsBuild(0); return false; } return true; };
   document.getElementById("bs-pdf").onclick = () => {
-    if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
-    say("PDF wird erstellt …");
-    bsPdf().then(f => { const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("PDF erstellt: " + f.name); })
-      .catch(e => say("PDF konnte nicht erstellt werden: " + e.message));
+    if (!bereit()) return;
+    const u = URL.createObjectURL(BSFILE), w = window.open(u, "_blank");
+    if (!w) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
   };
-  document.getElementById("bs-share").onclick = async () => {
-    if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
-    try {
-      const f = await bsPdf();
-      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
-      else { const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("Teilen geht auf diesem Gerät nicht, das PDF wurde geladen."); }
-    } catch (e) { if (e.name !== "AbortError") say("Teilen nicht möglich: " + e.message); }
+  document.getElementById("bs-share").onclick = () => {
+    if (!bereit()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [BSFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen» und dort das Teilen-Symbol."); return; }
+    navigator.share({ files: [BSFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich. Nutze «PDF öffnen» und dort das Teilen-Symbol."); });
+  };
+  document.getElementById("bs-print").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(BSFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
   };
   bsPull().then(ok => { if (ok && state.view === "bs") return bsView(); return bsSeedLoad().then(() => { if (bsSeedFill()) { bsSave(); if (state.view === "bs") bsView(); } }); });
   window.scrollTo(0, 0);
