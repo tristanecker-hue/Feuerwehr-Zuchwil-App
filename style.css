@@ -823,3 +823,4 @@ body.ifon { overflow: hidden; }
 .hoprz.tot { border-bottom: 0; color: var(--red); }
 .nsall { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .nsalllab { grid-column: span 2; font-size: .82rem; color: var(--muted); padding-left: 2px; }
+.horow.ho1 { grid-template-columns: 1fr 1fr 28px; }

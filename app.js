@@ -1,4 +1,4 @@
-const APP_VERSION = "1.302";
+const APP_VERSION = "1.304";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1898,35 +1898,51 @@ async function bsImport(file, k, say) {
   return { beide: false, list: r.all, q: "Liste" };
 }
 
-/* ---------- PSA: Hüsler Berufskleidung, Anfrage Bundhosen Aviator ---------- */
-let HSEED = null;
-let HSTATE = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-hose") || "null"); if (x && x.r) return x; } catch (e) {} return { r: [], t: 0 }; })();
-let hoT = 0;
+/* ---------- PSA: Hüsler Berufskleidung, Artikel mit Grössenliste ---------- */
+const HART = {
+  hose: { enc: "psa-hose.enc", ls: "fwz-hose", doc: "hosen_aviator", name: "Aviator Hosen" },
+  polo: { enc: "psa-polo.enc", ls: "fwz-polo", doc: "polo_shirt", name: "Polo Shirt" },
+  soft: { enc: "psa-soft.enc", ls: "fwz-soft", doc: "softshelljacke", name: "Softshelljacke" }
+};
+const HSEEDS = {};
+let HK = "hose", HSEED = null, HSTATE = { r: [], t: 0 }, hoT = 0;
+function hoLoad(k) {
+  HK = HART[k] ? k : "hose";
+  HSEED = HSEEDS[HK] || null;
+  HOFILE = null;
+  try { const x = JSON.parse(localStorage.getItem(HART[HK].ls) || "null"); HSTATE = x && x.r ? x : { r: [], t: 0 }; }
+  catch (e) { HSTATE = { r: [], t: 0 }; }
+}
 function hoSave() {
   HSTATE.t = Date.now();
-  try { localStorage.setItem("fwz-hose", JSON.stringify(HSTATE)); } catch (e) {}
+  try { localStorage.setItem(HART[HK].ls, JSON.stringify(HSTATE)); } catch (e) {}
   if (!FWZ.user || !FWZ.setDoc) return;
-  clearTimeout(hoT); hoT = setTimeout(() => { FWZ.setDoc("hosen_aviator", HSTATE).catch(() => {}); }, 900);
+  const k = HK, daten = HSTATE;
+  clearTimeout(hoT); hoT = setTimeout(() => { FWZ.setDoc(HART[k].doc, daten).catch(() => {}); }, 900);
 }
 async function hoPull() {
   if (!FWZ.user || !FWZ.getDoc) return false;
-  try { const x = await FWZ.getDoc("hosen_aviator"); if (x && x.r && (x.t || 0) > (HSTATE.t || 0)) { HSTATE = x; try { localStorage.setItem("fwz-hose", JSON.stringify(HSTATE)); } catch (e) {} return true; } } catch (e) {}
+  const k = HK;
+  try { const x = await FWZ.getDoc(HART[k].doc); if (x && x.r && (x.t || 0) > (HSTATE.t || 0) && k === HK) { HSTATE = x; try { localStorage.setItem(HART[k].ls, JSON.stringify(x)); } catch (e) {} return true; } } catch (e) {}
   return false;
 }
 async function hoSeed() {
-  if (HSEED) return HSEED;
+  const k = HK;
+  if (HSEEDS[k]) { HSEED = HSEEDS[k]; return HSEED; }
   if (!window.FWZ_CODE) return null;
   try {
-    const r = await fetch("psa-hose.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const r = await fetch(HART[k].enc + "?v=" + APP_VERSION); if (!r.ok) return null;
     const raw = new Uint8Array(await r.arrayBuffer());
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
-    return HSEED = JSON.parse(new TextDecoder().decode(pt));
+    HSEEDS[k] = JSON.parse(new TextDecoder().decode(pt));
+    if (k === HK) HSEED = HSEEDS[k];
+    return HSEEDS[k];
   } catch (e) { return null; }
 }
 const hoMailB = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailB || {})[k]; if (eig) return eig; return k === "best" ? (S.mailBetreffB || "Bestellung Feuerwehr Zuchwil") : (S.mailBetreffO || "Anfrage Feuerwehr Zuchwil"); };
-const hoMailT = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailT || {})[k]; if (eig) return eig; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nViele Grüsse\nTristan"); };
+const hoMailT = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailT || {})[k]; if (eig) return eig; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nFreundliche Grüsse\nT. Ecker") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nFreundliche Grüsse\nT. Ecker"); };
 const hoAnz = r => { const n = parseInt(r.a, 10); return n > 0 ? n : 0; };
 const hoRows = () => HSTATE.r.filter(r => hoAnz(r) > 0 && (r.b || "").trim());
 const hoTotal = () => hoRows().reduce((x, r) => x + hoAnz(r), 0);
@@ -1935,9 +1951,16 @@ const hoChf = n => (Math.round(n * 100) / 100).toFixed(2).replace(/\B(?=(\d{3})+
 function husView() {
   state.mod = null; state.sub = null; state.view = "hus"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
-  app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Anfragen und Bestellungen bei Hüsler Berufskleidung.</p></section>
-    <div class="menu"><button class="mbtn main" id="hus-av">Bestellung Aviator Hosen</button></div>`;
-  document.getElementById("hus-av").onclick = () => hoView();
+  app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Bestellungen und Anfragen bei Hüsler Berufskleidung.</p></section>
+    <div class="menu">${Object.keys(HART).map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  /* Namen nachtragen, sobald die Stammdaten da sind - ohne die Ansicht neu zu zeichnen */
+  Object.keys(HART).forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "hus") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
   window.scrollTo(0, 0);
 }
 
@@ -1946,17 +1969,18 @@ function hoView() {
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const S = HSEED || {};
   if (!HSTATE.r.length && S.groessen) HSTATE.r = S.groessen.map(([b, l]) => ({ b, l, a: "" }));
-  const zeilen = HSTATE.r.map((r, i) => `<div class="horow" data-i="${i}">
-      <input class="hob" value="${esc(r.b || "")}" placeholder="Bund" aria-label="Bund" inputmode="numeric">
-      <input class="hol" value="${esc(r.l || "")}" placeholder="Länge" aria-label="Länge" inputmode="numeric">
+  const zwei = (S.sp || 2) === 2, sp = S.spalten || (zwei ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
+  const zeilen = HSTATE.r.map((r, i) => `<div class="horow${zwei ? "" : " ho1"}" data-i="${i}">
+      <input class="hob" value="${esc(r.b || "")}" placeholder="${esc(sp[0])}" aria-label="${esc(sp[0])}"${zwei ? ' inputmode="numeric"' : ""}>
+      ${zwei ? `<input class="hol" value="${esc(r.l || "")}" placeholder="${esc(sp[1])}" aria-label="${esc(sp[1])}" inputmode="numeric">` : ""}
       <input class="hoa" value="${esc(r.a == null ? "" : r.a)}" placeholder="0" aria-label="Anzahl" inputmode="numeric">
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("");
   const preis = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), mw = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), n = hoTotal();
-  app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann als PDF ausgeben.</p></section>
+  app.innerHTML = `<section class="hero"><h1>${esc(S.kurz || HART[HK].name)}</h1><p>${esc(S.art || HART[HK].name)}: Anzahl je ${zwei ? "Bund und Länge" : "Grösse"} erfassen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(HSTATE.liw, "ho-lief")}
     <div class="row lief hoart"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
-    ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div><div class="wf"><span>Ausführung</span><b>${esc(S.aus || "")}</b></div></div>` : ""}
-    <div class="horow hohead"><span>Bund</span><span>Länge</span><span>Anzahl</span><span></span></div>
+    ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div>${S.aus ? `<div class="wf"><span>Ausführung</span><b>${esc(S.aus)}</b></div>` : ""}</div>` : ""}
+    <div class="horow hohead${zwei ? "" : " ho1"}">${sp.map(t => `<span>${esc(t)}</span>`).join("")}<span></span></div>
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
     <div class="row"><button class="btn" id="ho-add">Grösse hinzufügen</button></div>
     <div class="note" id="ho-sum"></div>
@@ -1982,12 +2006,12 @@ function hoView() {
   };
   const sum = () => {
     const k = hoTotal(), ex = k * preis, mws = ex * mw;
-    document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
+    document.getElementById("ho-sum").innerHTML = `<b>${k}</b> ${esc(S.kurz || "Stück")}` + (preis ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex + mws)}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
   };
   sum();
   ["preis", "mwst"].forEach(f => { const el = document.getElementById("ho-" + f); if (el) el.oninput = () => { HSTATE[f] = el.value.replace(",", "."); hoSave(); hoView2(); }; });
   const hoView2 = () => { const e2 = document.getElementById("ho-sum"); if (!e2) return; const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), k = hoTotal(), ex = k * pr;
-    e2.innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (pr ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + m2))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : ""); };
+    e2.innerHTML = `<b>${k}</b> ${esc(S.kurz || "Stück")}` + (pr ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + m2))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : ""); };
   ["betreff", "text"].forEach(f => { const el = document.getElementById("ho-mt-" + f); if (el) el.oninput = () => { const k3 = HSTATE.k || "best", sl = f === "betreff" ? "mailB" : "mailT"; HSTATE[sl] = HSTATE[sl] || {}; HSTATE[sl][k3] = el.value; hoSave(); }; });
   const std2 = document.getElementById("ho-mt-std");
   if (std2) std2.onclick = () => { const k3 = HSTATE.k || "best"; if (HSTATE.mailB) delete HSTATE.mailB[k3]; if (HSTATE.mailT) delete HSTATE.mailT[k3]; hoSave(); hoView(); const d = document.getElementById("ho-mt-box"); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } };
@@ -2010,25 +2034,29 @@ function hoView() {
     const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0);
     const m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0);
     const k = hoTotal(), ex = k * pr;
-    const kopf = [[best ? "Bestellung" : "Offerte", S.art || "Bundhose Aviator"], ["Datum", new Date().toLocaleDateString("de-CH")],
+    const kopf = [[best ? "Bestellung" : "Offerte", S.art || HART[HK].name], ["Datum", new Date().toLocaleDateString("de-CH")],
       ["Farbe", S.far || ""], ["Ausführung", S.aus || ""], [], ["Anzahl total", k],
       ["Preis pro Stk. exkl. MwSt.", pr || ""], ...((S.pr || []).map(([t, v]) => ["  " + t, v])), ["MwSt.-Satz", m2 ? Math.round(m2 * 1000) / 10 + " %" : ""],
       ["Total exkl. MwSt.", pr ? Math.round(ex * 100) / 100 : ""], ["Total inkl. MwSt.", pr ? Math.round(ex * (1 + m2) * 100) / 100 : ""],
       [], ["Rechnungsadresse"], ...(B.re || []).filter(x => x).map(x => [x]), [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x])];
-    const pos = [["Pos.", "Anzahl", "Bund", "Länge"]].concat(hoRows().map((r, i2) => [i2 + 1, hoAnz(r), r.b || "", r.l || ""]));
-    psaDl(xlsxFile((best ? "Bestellung" : "Anfrage") + " Bundhose Aviator " + psaDat() + ".xlsx", [{ name: "Positionen", rows: pos }, { name: best ? "Bestellung" : "Offerte", rows: kopf }]), say);
+    const spX = S.spalten || ((S.sp || 2) === 2 ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
+    const pos = (S.sp || 2) === 2
+      ? [["Pos.", "Anzahl", spX[0], spX[1]]].concat(hoRows().map((r, i2) => [i2 + 1, hoAnz(r), r.b || "", r.l || ""]))
+      : [["Pos.", "Anzahl", spX[0]]].concat(hoRows().map((r, i2) => [i2 + 1, hoAnz(r), r.b || ""]));
+    psaDl(xlsxFile((best ? "Bestellung" : "Anfrage") + " " + (S.kurz || HART[HK].name) + " " + psaDat() + ".xlsx", [{ name: "Positionen", rows: pos }, { name: best ? "Bestellung" : "Offerte", rows: kopf }]), say);
   };
   app.querySelectorAll("#ho-lief [data-l]").forEach(b2 => b2.onclick = () => { HSTATE.liw = b2.dataset.l; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".hoart [data-k]").forEach(b2 => b2.onclick = () => { HSTATE.k = b2.dataset.k; hoSave(); hoBuild(0); hoView(); });
   app.querySelectorAll(".horow[data-i]").forEach(row => {
     const i = +row.dataset.i;
-    const f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { HSTATE.r[i][key] = el.value; sum(); hoSave(); hoBuild(); }; };
+    const f = (cls, key) => { const el = row.querySelector(cls); if (!el) return; el.oninput = () => { HSTATE.r[i][key] = el.value; sum(); hoSave(); hoBuild(); }; };
     f(".hob", "b"); f(".hol", "l"); f(".hoa", "a");
     row.querySelector(".nsdel").onclick = () => { HSTATE.r.splice(i, 1); hoSave(); hoBuild(0); hoView(); };
   });
+  const addBtn = document.getElementById("ho-add"); if (addBtn) addBtn.textContent = zwei ? "Grösse hinzufügen" : "Grösse hinzufügen";
   document.getElementById("ho-add").onclick = () => {
     const letzte = HSTATE.r[HSTATE.r.length - 1];
-    HSTATE.r.push({ b: "", l: letzte ? letzte.l : "82", a: "" }); hoSave(); hoView();
+    HSTATE.r.push({ b: "", l: zwei ? (letzte ? letzte.l : "82") : "", a: "" }); hoSave(); hoView();
     const rows = app.querySelectorAll(".horow[data-i]"), last = rows[rows.length - 1];
     if (last) { last.querySelector(".hob").focus(); last.scrollIntoView({ block: "center" }); }
   };
@@ -2092,13 +2120,14 @@ async function hoPdf() {
   newPage();
 
   const rows = hoRows(), n = hoTotal();
-  const titel = (best ? "Bestellung " : "Anfrage ") + (S.art || "Bundhose Aviator");
+  const titel = (best ? "Bestellung " : "Anfrage ") + (S.art || HART[HK].name);
+  const zwei = (S.sp || 2) === 2;
   img(IM.logo, W - M - 100, H - 70, 100);
   const tl = wrap(titel, 16, true, TW - 118);
   let y = H - 68;
   tl.forEach((t, i2) => { txt(t, M, y - i2 * 18, 16, true, RED); });
   y -= (tl.length - 1) * 18 + 20;
-  txt("Farbe " + (S.far || "–") + "   ·   " + (S.aus || ""), M, y, 9, false, GREY);
+  txt("Farbe " + (S.far || "–") + (S.aus ? "   ·   " + S.aus : ""), M, y, 9, false, GREY);
   y -= 16;
   rect(M, y, TW, 4.5, RED);
   y -= 22;
@@ -2128,13 +2157,13 @@ async function hoPdf() {
     line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
   };
   zl("Farbe", S.far || "–");
-  zl("Grössen", rows.length + (rows.length === 1 ? " Position" : " Positionen"));
+  zl(S.aus ? "Ausführung" : "Grössen", S.aus ? "siehe Hinweis" : rows.length + (rows.length === 1 ? " Position" : " Positionen"));
   zl("Total", n + " Stück", true);
 
   /* Hinweis rechts */
   const xr = M + CW + GAP;
   const hinw = best
-    ? ["Bitte liefern Sie die oben aufgeführten Hosen an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
+    ? ["Bitte liefern Sie die oben aufgeführten Artikel an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
     : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), "Bitte bestätigen Sie uns die Offerte."];
   const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
   const ah = 24 + hl.length * 10 + 8;
@@ -2152,9 +2181,11 @@ async function hoPdf() {
   rect(M, y - 16, TW, 16, DARK);
   txt("Positionen" + (best ? "" : " der Anfrage"), M + 8, y - 11.5, 9, true, "1 1 1");
   y -= 16 + 4;
+  const spP = S.spalten || (zwei ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
   const kopf = () => {
     rect(M, y - THEAD, TW, THEAD, RED);
-    [["Pos.", 10], ["Anzahl", 70], ["Bund", 170], ["Länge", 260]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    const kk = zwei ? [["Pos.", 10], ["Anzahl", 70], [spP[0], 170], [spP[1], 260]] : [["Pos.", 10], ["Anzahl", 70], [spP[0], 170]];
+    kk.forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
     y -= THEAD;
   };
   kopf();
@@ -2163,7 +2194,7 @@ async function hoPdf() {
     txt(String(i2 + 1), M + 12, y - 10.5, 8.5, false, GREY);
     txt(String(hoAnz(r)), M + 76, y - 10.5, 8.5, false, TXT);
     txt(String(r.b || ""), M + 172, y - 10.5, 8.5, false, TXT);
-    txt(String(r.l || ""), M + 262, y - 10.5, 8.5, false, TXT);
+    if (zwei) txt(String(r.l || ""), M + 262, y - 10.5, 8.5, false, TXT);
     y -= RH;
     line(M, y, W - M, y, LINE, .5);
   });
@@ -2171,7 +2202,7 @@ async function hoPdf() {
   txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
   (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
 
-  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Bundhose Aviator") + " · " + new Date().toLocaleDateString("de-CH");
+  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || HART[HK].name) + " · " + new Date().toLocaleDateString("de-CH");
   pages.forEach((pg, i2) => {
     const sv = ops; ops = pg;
     txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i2 + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY);
@@ -2190,7 +2221,7 @@ async function hoPdf() {
   const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   const u = new Uint8Array(out.length); for (let i2 = 0; i2 < out.length; i2++) u[i2] = out.charCodeAt(i2) & 255;
   const d = new Date(), p2 = x => String(x).padStart(2, "0");
-  return new File([u], (best ? "Bestellung" : "Anfrage") + " Bundhose Aviator " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
+  return new File([u], (best ? "Bestellung" : "Anfrage") + " " + (S.kurz || HART[HK].name) + " " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
 }
 
 function psaView() {
