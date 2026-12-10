@@ -1,4 +1,4 @@
-const APP_VERSION = "1.297";
+const APP_VERSION = "1.298";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1954,7 +1954,7 @@ function hoView() {
       <p class="foot">Diese Werte erscheinen nur hier und im Excel, nie auf dem PDF.</p></details>
     <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-mail">Per Mail</button></div>
     <div class="row"><button class="btn" id="ho-print">Drucken</button><button class="btn" id="ho-xls">Als Excel</button></div>
-    <div class="row"><button class="btn" id="ho-share">Teilen</button><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
+    <div class="row"><button class="btn" id="ho-share">Teilen</button><button class="btn ghost" id="ho-clr">Zurücksetzen</button></div>
     <div class="wform">${psaMailFeld(HSTATE.mail, "ho-mailto")}</div>
     ${psaMailBlock(hoMailB(S), hoMailT(S), "ho-mt", !!((HSTATE.mailB || {})[HSTATE.k || "best"] || (HSTATE.mailT || {})[HSTATE.k || "best"]))}
     <div class="note nschoose" id="ho-imp" hidden></div>
@@ -2019,7 +2019,7 @@ function hoView() {
     const rows = app.querySelectorAll(".horow[data-i]"), last = rows[rows.length - 1];
     if (last) { last.querySelector(".hob").focus(); last.scrollIntoView({ block: "center" }); }
   };
-  document.getElementById("ho-clr").onclick = () => { if (!confirm("Alle Anzahlen auf leer setzen?")) return; HSTATE.r.forEach(r => r.a = ""); hoSave(); hoBuild(0); hoView(); };
+  document.getElementById("ho-clr").onclick = () => { if (!confirm("Alle eingetragenen Anzahlen zurücksetzen? Die Grössen bleiben stehen.")) return; HSTATE.r.forEach(r => r.a = ""); hoSave(); hoBuild(0); hoView(); };
   const bereit = () => { if (!hoRows().length) { say("Trage zuerst bei mindestens einer Grösse eine Anzahl ein."); return false; } if (!HOFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); hoBuild(0); return false; } return true; };
   document.getElementById("ho-pdf").onclick = () => {
     if (!bereit()) return;
