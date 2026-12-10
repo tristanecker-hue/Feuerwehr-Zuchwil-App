@@ -1,4 +1,4 @@
-const APP_VERSION = "1.290";
+const APP_VERSION = "1.291";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1659,6 +1659,25 @@ function psaDl(f, say) {
   setTimeout(() => URL.revokeObjectURL(u), 60000);
   if (say) say("Excel erstellt: " + f.name);
 }
+function psaMail(file, betreff, text, to, say) {
+  const kopiert = t => { try { if (navigator.clipboard && t) { const r = navigator.clipboard.writeText(t); if (r && r.catch) r.catch(() => {}); } return !!t; } catch (e) { return false; } };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const k = kopiert(to);
+    navigator.share({ files: [file], title: betreff, text: text })
+      .then(() => { if (say) say(""); })
+      .catch(e => { if (e && e.name !== "AbortError" && say) say("Senden nicht möglich: " + e.message); });
+    if (say) say("Wähle im Menü Outlook. Betreff, Text und PDF sind dabei." + (k ? " Die Empfängeradresse ist kopiert – in Outlook einfügen." : ""));
+    return;
+  }
+  const u = URL.createObjectURL(file), a2 = document.createElement("a");
+  a2.href = u; a2.download = file.name; document.body.appendChild(a2); a2.click(); a2.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  location.href = "mailto:" + encodeURIComponent(to || "") + "?subject=" + encodeURIComponent(betreff) + "&body=" + encodeURIComponent(text + "\n\n(PDF «" + file.name + "» bitte anhängen – es wurde soeben geladen.)");
+  if (say) say("Outlook öffnet mit Betreff und Text. Das PDF wurde geladen und muss noch angehängt werden.");
+}
+const psaMailFeld = (wert, id) => `<label class="wf mailf"><span>E-Mail des Lieferanten (optional)</span><input id="${id}" type="email" inputmode="email" autocomplete="off" placeholder="z. B. info@lieferant.ch" value="${esc(wert || "")}"></label>`;
+const psaMailText = zeilen => zeilen.filter(x => x !== null && x !== undefined && x !== false).join("\n");
+
 const psaDat = () => { const d = new Date(), p2 = x => String(x).padStart(2, "0"); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); };
 
 const psaLief = w => { const B = BSEED || {}; return w === "b" && B.li2 ? B.li2 : (B.li || []); };
@@ -1920,9 +1939,10 @@ function hoView() {
       <div class="wform"><label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="ho-preis" inputmode="decimal" value="${esc(HSTATE.preis != null ? HSTATE.preis : (S.preis != null ? S.preis : ""))}"></label>
         <label class="wf"><span>MwSt.-Satz in %</span><input id="ho-mwst" inputmode="decimal" value="${esc(HSTATE.mwst != null ? HSTATE.mwst : (S.mwst != null ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
       <p class="foot">Diese Werte erscheinen nur hier und im Excel, nie auf dem PDF.</p></details>
-    <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-share">Teilen</button></div>
+    <div class="row"><button class="btn primary" id="ho-pdf">PDF öffnen</button><button class="btn" id="ho-mail">Per Mail</button></div>
     <div class="row"><button class="btn" id="ho-print">Drucken</button><button class="btn" id="ho-xls">Als Excel</button></div>
-    <div class="row"><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
+    <div class="row"><button class="btn" id="ho-share">Teilen</button><button class="btn ghost" id="ho-clr">Anzahlen leeren</button></div>
+    <div class="wform">${psaMailFeld(HSTATE.mail, "ho-mailto")}</div>
     <div class="note" id="ho-msg" hidden></div>`;
   const msg = document.getElementById("ho-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
   const sum = () => {
@@ -1933,6 +1953,20 @@ function hoView() {
   ["preis", "mwst"].forEach(f => { const el = document.getElementById("ho-" + f); if (el) el.oninput = () => { HSTATE[f] = el.value.replace(",", "."); hoSave(); hoView2(); }; });
   const hoView2 = () => { const e2 = document.getElementById("ho-sum"); if (!e2) return; const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), m2 = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), k = hoTotal(), ex = k * pr;
     e2.innerHTML = `<b>${k}</b> ${k === 1 ? "Hose" : "Hosen"}` + (pr ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + m2))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : ""); };
+  const mf2 = document.getElementById("ho-mailto");
+  if (mf2) mf2.oninput = () => { HSTATE.mail = mf2.value.trim(); hoSave(); };
+  document.getElementById("ho-mail").onclick = () => {
+    if (!bereit()) return;
+    const best2 = (HSTATE.k || "best") === "best", k2 = hoTotal();
+    psaMail(HOFILE, (best2 ? "Bestellung " : "Offertanfrage ") + (S.art || "Bundhose Aviator"),
+      psaMailText(["Guten Tag", "",
+        best2 ? "Im Anhang senden wir Ihnen unsere Bestellung über " + k2 + " " + (S.art || "Bundhosen") + " (Farbe " + (S.far || "") + ")."
+              : "Im Anhang senden wir Ihnen unsere Anfrage über " + k2 + " " + (S.art || "Bundhosen") + " (Farbe " + (S.far || "") + ") und bitten Sie um eine Offerte.",
+        S.aus ? "Ausführung: " + S.aus : null, "",
+        best2 ? "Die Liefer- und Rechnungsadresse finden Sie auf der Bestellung." : "Bitte bestätigen Sie uns die Offerte.", "",
+        "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
+      HSTATE.mail, say);
+  };
   document.getElementById("ho-xls").onclick = () => {
     const B = BSEED || {}, li = psaLief(HSTATE.liw), best = (HSTATE.k || "best") === "best";
     const pr = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0);
@@ -2149,8 +2183,10 @@ function bsView() {
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     ${psaLiefBtn(BSTATE.liw, "bs-lief")}
-    <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button></div>
+    <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-mail">Per Mail</button></div>
     <div class="row"><button class="btn" id="bs-print">Drucken</button><button class="btn" id="bs-xls">Als Excel</button></div>
+    <div class="row"><button class="btn" id="bs-share">Teilen</button></div>
+    <div class="wform">${psaMailFeld(BSTATE.mail, "bs-mailto")}</div>
     <div class="row"><label class="btn nsupl">Liste hochladen<input type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain" hidden id="bs-file"></label><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
     <div class="note nschoose" id="bs-imp" hidden></div>
     <div class="note" id="bs-msg" hidden></div>`;
@@ -2163,6 +2199,15 @@ function bsView() {
     if (e1) e1.textContent = bsSum("l1"); if (e2) e2.textContent = bsSum("l2");
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
+  };
+  const mf = document.getElementById("bs-mailto");
+  if (mf) mf.oninput = () => { BSTATE.mail = mf.value.trim(); bsSave(); };
+  document.getElementById("bs-mail").onclick = () => {
+    if (!bereit()) return;
+    const n2 = bsSum("l1") + bsSum("l2");
+    psaMail(BSFILE, "Bestellung Namensschilder Feuerwehr Zuchwil",
+      psaMailText(["Guten Tag", "", "Im Anhang senden wir Ihnen unsere Bestellung für " + n2 + (n2 === 1 ? " Namensschild" : " Namensschilder") + " (Klett) in den Grössen " + BSTATE.g1 + " und " + BSTATE.g2 + ".", "", "Die Liefer- und Rechnungsadresse finden Sie auf der Bestellung.", "", "Freundliche Grüsse", "Tristan Ecker", "Bereichsleiter Logistik", "Feuerwehr Zuchwil"]),
+      BSTATE.mail, say);
   };
   document.getElementById("bs-xls").onclick = () => {
     const B = BSEED || {}, li = psaLief(BSTATE.liw);
