@@ -1,4 +1,4 @@
-const APP_VERSION = "1.278";
+const APP_VERSION = "1.280";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1589,7 +1589,7 @@ function fzEdit(name, kind) {
 
 /* ---------- Logistik: Bestellung Namensschilder ---------- */
 /* Adressen, Kontakt und Groessen stehen verschluesselt in psa.enc, nicht im offenen Code. */
-const BS_DEF = () => ({ art: "", g1: "Grösse 1", g2: "Grösse 2", re: ["", "", "", "", "", ""], li: ["", "", "", ""], kon: "", hin: "", l1: [], l2: [], t: 0 });
+const BS_DEF = () => ({ art: "", g1: "Grösse 1", g2: "Grösse 2", re: ["", "", "", "", "", ""], li: ["", "", "", ""], kon: "", hin: "", nm: [], t: 0 });
 let BSEED = null;
 async function bsSeedLoad() {
   if (BSEED) return BSEED;
@@ -1616,7 +1616,7 @@ function bsSeedFill() {
   if (!(BSTATE.hin || "").trim()) { BSTATE.hin = BSEED.hin; ch = true; }
   return ch;
 }
-let BSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-bs") || "null"); if (o && o.l1) return Object.assign(BS_DEF(), o); } catch (e) {} return BS_DEF(); })();
+let BSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-bs") || "null"); if (o && (o.nm || o.l1)) { const x = Object.assign(BS_DEF(), o); if (o.nm) delete x.l1, delete x.l2; return x; } } catch (e) {} return BS_DEF(); })();
 let bsT = 0;
 function bsSave() {
   BSTATE.t = Date.now();
@@ -1626,12 +1626,23 @@ function bsSave() {
 }
 async function bsPull() {
   if (!FWZ.user || !FWZ.getDoc) return false;
-  try { const o = await FWZ.getDoc("namensschilder"); if (o && o.l1 && (o.t || 0) > (BSTATE.t || 0)) { BSTATE = Object.assign(BS_DEF(), o); try { localStorage.setItem("fwz-bs", JSON.stringify(BSTATE)); } catch (e) {} return true; } } catch (e) {}
+  try { const o = await FWZ.getDoc("namensschilder"); if (o && (o.nm || o.l1) && (o.t || 0) > (BSTATE.t || 0)) { BSTATE = Object.assign(BS_DEF(), o); try { localStorage.setItem("fwz-bs", JSON.stringify(BSTATE)); } catch (e) {} return true; } } catch (e) {}
   return false;
 }
 const bsStk = r => { const n = parseInt(r.s, 10); return n > 0 ? n : 1; };
-const bsRows = k => (BSTATE[k] || []).filter(r => (r.v || "").trim() || (r.n || "").trim());
-const bsSum = k => bsRows(k).reduce((a, r) => a + bsStk(r), 0);
+const bsName = r => ((r.v || "").trim() || (r.n || "").trim());
+/* Alte Struktur (zwei getrennte Listen) einmalig zusammenführen */
+function bsMigrate() {
+  if (Array.isArray(BSTATE.nm) && !BSTATE.l1 && !BSTATE.l2) return;
+  const nm = Array.isArray(BSTATE.nm) ? BSTATE.nm.slice() : [], key = r => (r.v || "").trim().toLowerCase() + "|" + (r.n || "").trim().toLowerCase();
+  const put = (r, f) => { if (!bsName(r)) return; const k = key(r); const alt = nm.find(x => key(x) === k); if (alt) alt[f] = 1; else nm.push({ s: r.s || "1", v: r.v || "", n: r.n || "", [f]: 1 }); };
+  (BSTATE.l1 || []).forEach(r => put(r, "a"));
+  (BSTATE.l2 || []).forEach(r => put(r, "b"));
+  BSTATE.nm = nm; delete BSTATE.l1; delete BSTATE.l2;
+}
+const bsList = () => { bsMigrate(); return BSTATE.nm; };
+const bsRows = k => bsList().filter(r => bsName(r) && (k === "l1" ? r.a : r.b));
+const bsSum = k => bsRows(k).reduce((a2, r) => a2 + bsStk(r), 0);
 const bsDate = () => new Date().toLocaleDateString("de-CH");
 let BSFILE = null, bsBT = 0;
 function bsBuild(ms) {
@@ -1791,18 +1802,18 @@ function psaView() {
 function bsView() {
   state.mod = null; state.sub = null; state.view = "bs"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
-  const liste = k => `<div class="nslist" data-k="${k}">${(BSTATE[k] || []).map((r, i) => `<div class="nsrow" data-i="${i}">
+  const tog = (r, i2, f, lab) => `<button class="nstog${r[f] ? " on" : ""}" data-i="${i2}" data-f="${f}" aria-pressed="${r[f] ? "true" : "false"}" title="${esc(lab)}">${lab}</button>`;
+  const zeilen = bsList().map((r, i2) => `<div class="nsrow2" data-i="${i2}">
       <input class="nss" inputmode="numeric" value="${esc(r.s == null ? "" : r.s)}" placeholder="1" aria-label="Stück">
       <input class="nsv" value="${esc(r.v || "")}" placeholder="Vorname" aria-label="Vorname" autocomplete="off">
       <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
-      <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
-    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
-  const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
+      ${tog(r, i2, "a", "20")}${tog(r, i2, "b", "25")}
+      <button class="nsdel" data-i="${i2}" aria-label="Zeile löschen">×</button></div>`).join("");
   app.innerHTML = `<section class="hero"><h1>Bestellung Klett Namen</h1><p>${esc(BSTATE.art || "Namensschilder")}: Namen erfassen und als PDF ausgeben. Eingaben werden automatisch gespeichert.</p></section>
-    ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
-    ${liste("l1")}
-    ${kopf("l2", BSTATE.g2, "psa-m25.jpg", "bs-t2")}
-    ${liste("l2")}
+    <div class="nsleg">${[["psa-m20.jpg", BSTATE.g1, "20", "bs-t1", "l1"], ["psa-m25.jpg", BSTATE.g2, "25", "bs-t2", "l2"]].map(([bi, t, nr, id, k]) => `<div class="nslegi"><img class="nsmuster" src="${bi}" alt="Muster ${esc(t)}" data-m="${bi}"><b>${nr}</b><span>${esc(t)} · <span id="${id}">${bsSum(k)}</span> Stk.</span></div>`).join("")}</div>
+    <p class="foot">Pro Name ankreuzen, welche Grösse er braucht – 20 oder 25, beide geht auch.</p>
+    <div class="nslist">${zeilen || '<p class="foot">Noch keine Namen erfasst.</p>'}</div>
+    <div class="row"><button class="btn" id="bs-add">Name hinzufügen</button></div>
     <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
@@ -1814,14 +1825,26 @@ function bsView() {
   bsBuild(0);
   const say = t => { msg.hidden = !t; msg.textContent = t || ""; };
   const tot = () => {
-    document.getElementById("bs-t1").textContent = bsSum("l1");
-    document.getElementById("bs-t2").textContent = bsSum("l2");
+    const e1 = document.getElementById("bs-t1"), e2 = document.getElementById("bs-t2");
+    if (e1) e1.textContent = bsSum("l1"); if (e2) e2.textContent = bsSum("l2");
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
   const impBox = document.getElementById("bs-imp");
+  const impSetz = (rows, f, ersetzen) => {
+    const L = bsList();
+    if (ersetzen) L.forEach(r => { r[f] = 0; });
+    const key = r => (r.v || "").trim().toLowerCase() + "|" + (r.n || "").trim().toLowerCase();
+    rows.forEach(r => {
+      if (!bsName(r)) return;
+      const alt = L.find(x => key(x) === key(r));
+      if (alt) { alt[f] = 1; if (r.s && r.s !== "1") alt.s = r.s; }
+      else L.push({ s: r.s || "1", v: r.v || "", n: r.n || "", a: f === "a" ? 1 : 0, b: f === "b" ? 1 : 0 });
+    });
+    BSTATE.nm = L.filter(r => bsName(r) && (r.a || r.b));
+  };
   const impFertig = (k, liste, n) => {
-    BSTATE[k] = liste; bsSave(); bsBuild(0); bsView();
+    impSetz(liste, k === "l1" ? "a" : "b", true); bsSave(); bsBuild(0); bsView();
     const m2 = document.getElementById("bs-msg");
     if (m2) { m2.hidden = false; m2.textContent = n + (n === 1 ? " Name übernommen" : " Namen übernommen") + " bei " + (k === "l1" ? BSTATE.g1 : BSTATE.g2) + "."; }
   };
@@ -1844,8 +1867,8 @@ function bsView() {
     if (z === "beide") {
       const alt = bsRows("l1").length + bsRows("l2").length;
       if (alt) { const w = await impWahl("Es sind schon " + alt + " Namen erfasst.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]); if (w === "x") return;
-        if (w === "anh") { BSTATE.l1 = bsRows("l1").concat(res.l1); BSTATE.l2 = bsRows("l2").concat(res.l2); } else { BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; } }
-      else { BSTATE.l1 = res.l1; BSTATE.l2 = res.l2; }
+        const ers = w !== "anh"; impSetz(res.l1, "a", ers); impSetz(res.l2, "b", ers); }
+      else { impSetz(res.l1, "a", true); impSetz(res.l2, "b", true); }
       bsSave(); bsBuild(0); bsView();
       const m3 = document.getElementById("bs-msg"); if (m3) { m3.hidden = false; m3.textContent = (bsRows("l1").length + bsRows("l2").length) + " Namen erfasst, auf beide Grössen verteilt."; }
       return;
@@ -1856,7 +1879,8 @@ function bsView() {
     if (alt.length) {
       const w = await impWahl("Bei " + esc(z === "l1" ? BSTATE.g1 : BSTATE.g2) + " stehen schon " + alt.length + " Namen.", [["ers", "Ersetzen", "primary"], ["anh", "Anhängen"], ["x", "Abbrechen", "ghost"]]);
       if (w === "x") return;
-      impFertig(z, w === "anh" ? alt.concat(neu) : neu, neu.length);
+      if (w === "anh") { impSetz(neu, z === "l1" ? "a" : "b", false); bsSave(); bsBuild(0); bsView(); const m4 = document.getElementById("bs-msg"); if (m4) { m4.hidden = false; m4.textContent = neu.length + " Namen ergänzt bei " + (z === "l1" ? BSTATE.g1 : BSTATE.g2) + "."; } }
+      else impFertig(z, neu, neu.length);
     } else impFertig(z, neu, neu.length);
   };
   document.getElementById("bs-file").onchange = async ev => {
@@ -1866,22 +1890,25 @@ function bsView() {
     catch (e) { say(e.message || "Die Liste konnte nicht gelesen werden."); }
   };
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
-  app.querySelectorAll(".nslist").forEach(box => {
-    const k = box.dataset.k;
-    box.querySelectorAll(".nsrow").forEach(row => {
-      const i = +row.dataset.i, f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { BSTATE[k][i][key] = el.value; tot(); bsSave(); }; };
-      f(".nss", "s"); f(".nsv", "v"); f(".nsn", "n");
-      row.querySelector(".nsdel").onclick = () => { BSTATE[k].splice(i, 1); bsSave(); bsView(); };
+  app.querySelectorAll(".nsrow2").forEach(row => {
+    const i2 = +row.dataset.i, L = bsList();
+    const f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { L[i2][key] = el.value; tot(); bsSave(); bsBuild(); }; };
+    f(".nss", "s"); f(".nsv", "v"); f(".nsn", "n");
+    row.querySelectorAll(".nstog").forEach(b2 => b2.onclick = () => {
+      const fl = b2.dataset.f; L[i2][fl] = L[i2][fl] ? 0 : 1;
+      b2.classList.toggle("on", !!L[i2][fl]); b2.setAttribute("aria-pressed", L[i2][fl] ? "true" : "false");
+      tot(); bsSave(); bsBuild();
     });
+    row.querySelector(".nsdel").onclick = () => { L.splice(i2, 1); bsSave(); bsBuild(0); bsView(); };
   });
-  app.querySelectorAll(".nsadd").forEach(b => b.onclick = () => {
-    const k = b.dataset.k; BSTATE[k].push({ s: "1", v: "", n: "" }); bsSave(); bsView();
-    const rows = app.querySelectorAll('.nslist[data-k="' + k + '"] .nsrow'); const last = rows[rows.length - 1];
+  document.getElementById("bs-add").onclick = () => {
+    bsList().push({ s: "1", v: "", n: "", a: 1, b: 0 }); bsSave(); bsView();
+    const rows = app.querySelectorAll(".nsrow2"), last = rows[rows.length - 1];
     if (last) { last.querySelector(".nsv").focus(); last.scrollIntoView({ block: "center" }); }
-  });
+  };
   document.getElementById("bs-clr").onclick = () => {
     if (!confirm("Alle eingetragenen Namen löschen? Adressen und Grössen bleiben.")) return;
-    BSTATE.l1 = []; BSTATE.l2 = []; bsSave(); bsView();
+    BSTATE.nm = []; bsSave(); bsBuild(0); bsView();
   };
   const leer = () => !bsRows("l1").length && !bsRows("l2").length;
   const bereit = () => { if (leer()) { say("Trage zuerst mindestens einen Namen ein."); return false; } if (!BSFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); bsBuild(0); return false; } return true; };

@@ -788,3 +788,12 @@ body.ifon { overflow: hidden; }
 .nsmuster { flex: none; width: 44%; max-width: 190px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: zoom-in; }
 .nschoose p { margin: 0 0 8px; }
 .nschoose .row { margin: 0; flex-wrap: wrap; }
+.nsrow2 { display: grid; grid-template-columns: 42px 1fr 1fr 32px 32px 28px; gap: 5px; align-items: center; margin-bottom: 6px; }
+.nsrow2 input { width: 100%; min-width: 0; padding: 9px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
+.nstog { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 10px; height: 38px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; padding: 0; }
+.nstog.on { background: var(--red); border-color: var(--red); color: var(--red-ink); }
+.nsleg { display: flex; gap: 10px; margin: 14px 0 6px; }
+.nslegi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.nslegi b { display: inline-block; width: 26px; text-align: center; border-radius: 8px; background: var(--red); color: var(--red-ink); font-size: .8rem; padding: 2px 0; }
+.nslegi span { font-size: .8rem; color: var(--muted); }
+.nslegi .nsmuster { width: 100%; max-width: none; }
