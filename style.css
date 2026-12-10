@@ -809,6 +809,8 @@ body.ifon { overflow: hidden; }
 .horow input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
 .hohead { margin-top: 14px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .hohead span { padding-left: 4px; }
-.row.lief { align-items: center; flex-wrap: wrap; }
-.lieft { width: 100%; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-.row.lief .btn { flex: 1; min-width: 130px; }
+.row.lief { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin: 12px 0 0; }
+.row.lief + .row.lief { margin-top: 8px; }
+.row.lief .lieft { min-width: 86px; }
+.lieft { flex: none; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.row.lief .btn { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 7px 8px; font-size: .82rem; border-radius: 12px; border-width: 1px; }

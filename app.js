@@ -1,4 +1,4 @@
-const APP_VERSION = "1.288";
+const APP_VERSION = "1.289";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1595,7 +1595,7 @@ async function bsSeedLoad() {
   if (BSEED) return BSEED;
   if (!window.FWZ_CODE) return null;
   try {
-    const r = await fetch("psa.enc"); if (!r.ok) return null;
+    const r = await fetch("psa.enc?v=" + APP_VERSION); if (!r.ok) return null;
     const raw = new Uint8Array(await r.arrayBuffer());
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
@@ -1875,7 +1875,7 @@ async function hoSeed() {
   if (HSEED) return HSEED;
   if (!window.FWZ_CODE) return null;
   try {
-    const r = await fetch("psa-hose.enc"); if (!r.ok) return null;
+    const r = await fetch("psa-hose.enc?v=" + APP_VERSION); if (!r.ok) return null;
     const raw = new Uint8Array(await r.arrayBuffer());
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
@@ -1910,7 +1910,7 @@ function hoView() {
   const preis = HSTATE.preis != null && HSTATE.preis !== "" ? +HSTATE.preis : (+S.preis || 0), mw = HSTATE.mwst != null && HSTATE.mwst !== "" ? (+HSTATE.mwst / 100) : (+S.mwst || 0), n = hoTotal();
   app.innerHTML = `<section class="hero"><h1>Aviator Hosen</h1><p>${esc(S.art || "Bundhose Aviator")}: Anzahl je Bund und Länge erfassen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(HSTATE.liw, "ho-lief")}
-    <div class="row hoart">${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
+    <div class="row lief hoart"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
     ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div><div class="wf"><span>Ausführung</span><b>${esc(S.aus || "")}</b></div></div>` : ""}
     <div class="horow hohead"><span>Bund</span><span>Länge</span><span>Anzahl</span><span></span></div>
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
