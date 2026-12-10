@@ -1,4 +1,4 @@
-const APP_VERSION = "1.299";
+const APP_VERSION = "1.300";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1738,6 +1738,7 @@ function bsBuild(ms) {
 }
 
 /* Namen aus einer Liste einlesen: Excel (.xlsx), CSV oder Textdatei */
+const BS_RANG = /^(sdt|gfr|kpl|wm|four|fw|lt|oblt|hptm|maj|adj|of|uof|adf|stv|hr|frau|herr|hptfw|wmfw)\.?$/i;
 const BS_KOPF = /^(stk|stück|stueck|pos\.?|anzahl|vorname|nachname|name|total)\b/i;
 function bsParseText(t) {
   const out = [];
@@ -1754,7 +1755,8 @@ function bsParseText(t) {
       } else {
         const m = l.match(/^(\d+)\s*[x×]?\s+(.*)$/);
         if (m) { s2 = m[1]; l = m[2].trim(); }
-        const w = l.split(/\s+/);
+        let w = l.split(/\s+/);
+        if (w.length >= 2 && BS_RANG.test(w[0])) { w = w.slice(1); if (w.length === 2) w = [w[1], w[0]]; }
         v = w[0] || ""; n = w.slice(1).join(" ");
       }
     }
@@ -1854,6 +1856,13 @@ function bsSplitRows(t) {
   let rows = bsTextRows(t).filter(r => r.join("").trim());
   const mehr = rows.filter(r => r.filter(x => x).length > 1).length;
   if (rows.length && mehr < rows.length / 2) rows = String(t || "").split(/\r?\n/).map(l => l.trim().split(/\s*,\s*|\s+/).filter(x => x !== "")).filter(r => r.length);
+  /* Zeilen mit Rang stehen als «Rang Nachname Vorname» da: Rang weg und drehen,
+     damit sie zur Reihenfolge der uebrigen Zeilen passen */
+  rows = rows.map(r => {
+    if (r.length < 2 || !BS_RANG.test((r[0] || "").trim())) return r;
+    const rest = r.slice(1);
+    return rest.length === 2 ? [rest[1], rest[0]] : rest;
+  });
   return rows;
 }
 async function bsImport(file, k, say) {
@@ -2288,7 +2297,7 @@ function bsView() {
   };
   const impMap = rows => {
     const sp = Math.min(6, rows.reduce((m, r) => Math.max(m, r.length), 0));
-    const RANG = /^(sdt|gfr|kpl|wm|fw|four|lt|oblt|hptm|maj|of|uof|adf|hr|frau)\.?$/i;
+    const RANG = BS_RANG;
     const rollen = [];
     for (let c = 0; c < sp; c++) {
       const w = rows.map(r => (r[c] || "").trim()).filter(Boolean);
