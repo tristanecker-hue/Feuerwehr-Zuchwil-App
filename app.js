@@ -1,4 +1,4 @@
-const APP_VERSION = "1.271";
+const APP_VERSION = "1.272";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1649,18 +1649,12 @@ function bsView() {
       <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
     <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
   const kopf = (k, titel, bild, id) => `<div class="nshead"><div class="nsh1"><h3 class="zh">${esc(titel)}</h3><p class="foot"><span id="${id}">${bsSum(k)}</span> Stück · Muster</p></div><img class="nsmuster" src="${bild}" alt="Muster ${esc(titel)}" data-m="${bild}"></div>`;
-  const adr = (k, tit) => `<details class="wgrp"><summary><span>${esc(tit)}</span><b>${(BSTATE[k] || []).length}</b></summary>
-    <div class="nsadr" data-k="${k}">${(BSTATE[k] || []).map((z, i) => `<input class="nsa" data-i="${i}" value="${esc(z)}" aria-label="${esc(tit)} Zeile ${i + 1}">`).join("")}</div></details>`;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellung ${esc(BSTATE.art || "Namensschilder")}: ausfüllen und als PDF exportieren. Eingaben werden automatisch gespeichert.</p></section>
     ${kopf("l1", BSTATE.g1, "psa-m20.jpg", "bs-t1")}
     ${liste("l1")}
     ${kopf("l2", BSTATE.g2, "psa-m25.jpg", "bs-t2")}
     ${liste("l2")}
-    <h3 class="zh">Adressen und Hinweise</h3>
-    ${adr("re", "Rechnungsadresse")}
-    ${adr("li", "Lieferadresse")}
-    <div class="wform"><label class="wf"><span>Hinweis für den Lieferanten</span><textarea id="bs-hin" rows="3">${esc(BSTATE.hin)}</textarea></label>
-      <label class="wf"><span>Rückfragen</span><input id="bs-kon" value="${esc(BSTATE.kon)}"></label></div>
+    <p class="foot">Adressen, Hinweis und Kontakt stehen fix auf dem PDF.</p>
     <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
     <div class="row"><button class="btn primary" id="bs-pdf">PDF öffnen</button><button class="btn" id="bs-share">Teilen</button><button class="btn" id="bs-print">Drucken</button></div>
     <div class="row"><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
@@ -1675,14 +1669,7 @@ function bsView() {
     document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
     bsBuild();
   };
-  [["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
-    const el = document.getElementById(id); el.oninput = () => { BSTATE[k] = el.value; bsSave(); bsBuild(); };
-  });
   app.querySelectorAll(".nsmuster").forEach(im => im.onclick = () => lightbox([im.dataset.m], 0));
-  app.querySelectorAll(".nsadr").forEach(box => {
-    const k = box.dataset.k;
-    box.querySelectorAll(".nsa").forEach(i => i.oninput = () => { BSTATE[k][+i.dataset.i] = i.value; bsSave(); bsBuild(); });
-  });
   app.querySelectorAll(".nslist").forEach(box => {
     const k = box.dataset.k;
     box.querySelectorAll(".nsrow").forEach(row => {
