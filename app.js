@@ -1,4 +1,4 @@
-const APP_VERSION = "1.268";
+const APP_VERSION = "1.269";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1695,13 +1695,14 @@ function bsView() {
   };
   document.getElementById("bs-pdf").onclick = () => {
     if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
-    try { const f = bsPdf(); const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("PDF erstellt: " + f.name); }
-    catch (e) { say("PDF konnte nicht erstellt werden: " + e.message); }
+    say("PDF wird erstellt …");
+    bsPdf().then(f => { const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("PDF erstellt: " + f.name); })
+      .catch(e => say("PDF konnte nicht erstellt werden: " + e.message));
   };
   document.getElementById("bs-share").onclick = async () => {
     if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
     try {
-      const f = bsPdf();
+      const f = await bsPdf();
       if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
       else { const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("Teilen geht auf diesem Gerät nicht, das PDF wurde geladen."); }
     } catch (e) { if (e.name !== "AbortError") say("Teilen nicht möglich: " + e.message); }
@@ -1710,84 +1711,166 @@ function bsView() {
   window.scrollTo(0, 0);
 }
 
-function bsPdf() {
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, RED = "0.784 0.086 0.114", DARK = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49", LITE = "0.94 0.93 0.92";
+let BSIMG = null;
+function bsJpegSize(b) {
+  for (let i = 2; i < b.length;) {
+    if (b[i] !== 0xFF) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] };
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  return { w: 0, h: 0 };
+}
+async function bsImgs() {
+  if (BSIMG) return BSIMG;
+  const get = async u => { const r = await fetch(u); if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); let t = ""; for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return Object.assign({ d: t }, bsJpegSize(b)); };
+  const [logo, m20, m25] = await Promise.all([get("logo.jpg"), get("psa-m20.jpg"), get("psa-m25.jpg")]);
+  return BSIMG = { logo, m20, m25 };
+}
+
+/* PDF im Layout der Excel-Vorlage */
+async function bsPdf() {
+  const IM = await bsImgs();
+  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
-  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/…/g, "...").replace(/×/g, "x").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\xa0-\xff]/g, "?");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
   const esc2 = t => t.replace(/[\\()]/g, "\\$&");
   const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
   const wrap = (t, size, bold, w) => { const out = []; let line = ""; fix(t).split(" ").forEach(word => { const x = line ? line + " " + word : word; if (wid(x, size, bold) > w && line) { out.push(line); line = word; } else line = x; }); if (line) out.push(line); return out; };
-  const pages = []; let ops = null, yy = 0;
-  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || DARK} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const pages = []; let ops = null;
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const txtR = (t, xr, Y, size, bold, col) => txt(t, xr - wid(t, size, bold), Y, size, bold, col);
+  const txtC = (t, xc, Y, size, bold, col) => txt(t, xc - wid(t, size, bold) / 2, Y, size, bold, col);
+  const txtRot = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg 0 1 -1 0 ${x.toFixed(1)} ${Y.toFixed(1)} Tm (${esc2(fix(t))}) Tj ET`);
   const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
-  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${lw || 1} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
-  const newPage = () => { ops = []; pages.push(ops); rect(0, H - 34, W, 34, RED); txt("FEUERWEHR ZUCHWIL", M, H - 23, 12, true, "1 1 1"); const r = "Bereich Logistik"; txt(r, W - M - wid(r, 10, false), H - 22, 10, false, "1 1 1"); yy = H - 62; };
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
+  const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const newPage = () => { ops = []; pages.push(ops); };
+
+  const rows1 = bsRows("l1"), rows2 = bsRows("l2");
+  const RH = 13.2, THEAD = 15, BAR = 16;
+
   newPage();
-  const need = h => { if (yy - h < M + 26) { newPage(); return true; } return false; };
+  /* Kopf: Titel links, Logo rechts */
+  const lh = img(IM.logo, W - M - 118, H - 56 - 36, 118);
+  txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, H - 72, 17, true, RED);
+  txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2, M, H - 90, 9.5, false, GREY);
+  let y = H - 104 - (lh > 36 ? lh - 36 : 0);
+  rect(M, y, TW, 4.5, RED);
+  y -= 22;
 
-  txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, yy - 17, 21, true, DARK); yy -= 26;
-  txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2 + "   ·   " + bsDate(), M, yy - 10, 10, false, GREY); yy -= 20;
-  line(M, yy, W - M, yy, RED, 2); yy -= 24;
-
-  const col2 = M + TW / 2;
-  txt("Rechnungsadresse", M, yy - 10, 10.5, true, DARK);
-  txt("Lieferadresse", col2, yy - 10, 10.5, true, DARK);
+  /* Adressblöcke */
   const re = (BSTATE.re || []).filter(x => (x || "").trim()), li = (BSTATE.li || []).filter(x => (x || "").trim());
-  for (let i = 0; i < Math.max(re.length, li.length); i++) {
-    if (re[i]) txt(re[i], M, yy - 25 - i * 13, 10, false, DARK);
-    if (li[i]) txt(li[i], col2, yy - 25 - i * 13, 10, false, DARK);
-  }
-  yy -= 25 + Math.max(re.length, li.length) * 13 + 14;
-
-  rect(M, yy - 20, TW, 20, LITE); rect(M, yy - 20, 3.5, 20, RED);
-  txt("Übersicht", M + 11, yy - 14, 11.5, true, DARK); yy -= 28;
-  const zeile = (a2, b2, bold) => { txt(a2, M + 4, yy - 10, 10.5, bold, DARK); const t = String(b2); txt(t, M + 300 - wid(t, 10.5, bold), yy - 10, 10.5, bold, DARK); yy -= 15; };
-  zeile(BSTATE.g1, bsSum("l1") + " Stück", false);
-  zeile(BSTATE.g2, bsSum("l2") + " Stück", false);
-  line(M + 4, yy + 3, M + 300, yy + 3, "0.8 0.8 0.8", .8);
-  zeile("Total", bsSum("l1") + bsSum("l2") + " Stück", true);
-  yy -= 8;
-  if ((BSTATE.hin || "").trim()) { wrap(BSTATE.hin, 9.5, false, TW).forEach(t => { need(14); txt(t, M + 4, yy - 10, 9.5, false, GREY); yy -= 12.5; }); yy -= 6; }
-
-  const tabelle = (titel, k) => {
-    const rows = bsRows(k); if (!rows.length) return;
-    need(80);
-    yy -= 8;
-    rect(M, yy - 20, TW, 20, LITE); rect(M, yy - 20, 3.5, 20, RED);
-    txt(titel + " - " + bsSum(k) + " Stück", M + 11, yy - 14, 11.5, true, DARK); yy -= 26;
-    const CP = M + 6, CS = M + 46, CV = M + 96, CN = M + 270;
-    const kopf = () => { txt("Pos.", CP, yy - 9, 9, true, GREY); txt("Stk.", CS, yy - 9, 9, true, GREY); txt("Vorname", CV, yy - 9, 9, true, GREY); txt("Nachname", CN, yy - 9, 9, true, GREY); yy -= 12; line(M, yy + 1, W - M, yy + 1, "0.8 0.8 0.8", .8); yy -= 4; };
-    kopf();
-    rows.forEach((r, i) => {
-      if (need(18)) { yy -= 10; kopf(); }
-      txt(String(i + 1), CP, yy - 10, 10, false, GREY);
-      txt(String(bsStk(r)), CS, yy - 10, 10, false, DARK);
-      txt(r.v || "", CV, yy - 10, 10, false, DARK);
-      txt(r.n || "", CN, yy - 10, 10, false, DARK);
-      yy -= 14.5;
-      line(M, yy + 3, W - M, yy + 3, "0.91 0.91 0.91", .5);
-    });
-    yy -= 10;
+  const bh = 24 + Math.max(re.length, li.length) * 12.6 + 8;
+  const adr = (x, tit, list) => {
+    rect(x, y - bh, CW, bh, BOX);
+    txt(tit, x + 10, y - 15, 9, true, RED);
+    list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT));
   };
-  tabelle("Namensschild " + BSTATE.g1, "l1");
-  tabelle("Namensschild " + BSTATE.g2, "l2");
+  adr(M, "Rechnungsadresse", re);
+  adr(M + CW + GAP, "Lieferadresse", li);
+  const yBox = y - bh;
+  y -= bh + 14;
 
-  pages.forEach((p, i) => {
-    const sv = ops; ops = p;
-    line(M, M + 16, W - M, M + 16, "0.85 0.85 0.85", .8);
-    txt(BSTATE.kon || "Feuerwehr Zuchwil", M, M + 5, 8, false, GREY);
-    const pg = "Seite " + (i + 1) + " / " + pages.length;
-    txt(pg, W - M - wid(pg, 8, false), M + 5, 8, false, GREY);
+  /* Übersicht links */
+  let yl = y;
+  rect(M, yl - BAR, CW, BAR, DARK);
+  txt("Übersicht", M + 8, yl - 11.5, 9, true, "1 1 1");
+  txtR("Stück", M + CW - 8, yl - 11.5, 9, true, "1 1 1");
+  yl -= BAR;
+  const zeile = (a, b, tot) => {
+    const h = 16;
+    if (tot) rect(M, yl - h, CW, h, TOTBG);
+    txt(a, M + 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    txtR(String(b), M + CW - 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    yl -= h;
+    line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
+  };
+  line(M, yl, M + CW, yl, LINE, .6);
+  zeile(BSTATE.g1, bsSum("l1"));
+  zeile(BSTATE.g2, bsSum("l2"));
+  zeile("Total", bsSum("l1") + bsSum("l2"), true);
+
+  /* Achtung rechts */
+  const xr = M + CW + GAP;
+  const hinL = wrap(BSTATE.hin || "", 7.8, false, CW - 20);
+  const ah = 24 + hinL.length * 10 + 8;
+  let yr = y;
+  rect(xr, yr - ah, CW, ah, GELB);
+  txt("Achtung", xr + 10, yr - 15, 9, true, RED);
+  hinL.forEach((t, i) => txt(t, xr + 10, yr - 29 - i * 10, 7.8, false, RED));
+  yr -= ah;
+
+  y = Math.min(yl, yr) - 18;
+  /* Rückfragen */
+  if ((BSTATE.kon || "").trim()) {
+    txt(BSTATE.kon, M, y - 8, 8.5, false, BLAU);
+    line(M, y - 10.5, M + wid(BSTATE.kon, 8.5, false), y - 10.5, BLAU, .5);
+    y -= 22;
+  }
+
+  /* Zwei Spalten mit Muster und Namenstabelle */
+  const spalte = (x, titel, stk, im, massH, rows, von, mitKopf) => {
+    let yy = y;
+    rect(x, yy - BAR, CW, BAR, DARK);
+    txt(titel + " – " + stk + " Stück" + (von ? " (Fortsetzung)" : ""), x + 8, yy - 11.5, 9, true, "1 1 1");
+    yy -= BAR + 4;
+    if (mitKopf && im && im.w) {
+      txt("Muster", x + 2, yy - 9, 9, true, RED);
+      yy -= 16;
+      const iw = CW - 8, ix = x + 2;
+      const ih = img(im, ix, yy - (iw * im.h / im.w), iw);
+      yy -= ih + 14;
+    }
+    /* Tabellenkopf */
+    rect(x, yy - THEAD, CW, THEAD, RED);
+    const cP = x + 7, cS = x + 34, cV = x + 62, cN = x + 148;
+    txt("Pos.", cP, yy - 10.5, 8, true, "1 1 1"); txt("Stk.", cS, yy - 10.5, 8, true, "1 1 1");
+    txt("Vorname", cV, yy - 10.5, 8, true, "1 1 1"); txt("Nachname", cN, yy - 10.5, 8, true, "1 1 1");
+    yy -= THEAD;
+    let i = von;
+    for (; i < rows.length; i++) {
+      if (yy - RH < M + 24) break;
+      const r = rows[i];
+      txt(String(i + 1), cP + 2, yy - 9.5, 8.5, false, TXT);
+      txt(String(bsStk(r)), cS + 2, yy - 9.5, 8.5, false, TXT);
+      txt(r.v || "", cV, yy - 9.5, 8.5, false, TXT);
+      txt(r.n || "", cN, yy - 9.5, 8.5, false, TXT);
+      yy -= RH;
+      line(x, yy, x + CW, yy, LINE, .5);
+    }
+    return i;
+  };
+  let v1 = 0, v2 = 0, erste = true;
+  do {
+    if (!erste) { newPage(); y = H - 60; }
+    if (rows1.length || erste) v1 = spalte(M, "Namensschild " + BSTATE.g1, bsSum("l1"), IM.m20, "20 mm", rows1, v1, erste);
+    if (rows2.length || erste) v2 = spalte(M + CW + GAP, "Namensschild " + BSTATE.g2, bsSum("l2"), IM.m25, "25 mm", rows2, v2, erste);
+    erste = false;
+  } while (v1 < rows1.length || v2 < rows2.length);
+
+  /* Fusszeile */
+  const fuss = "Feuerwehr Zuchwil · Bestellung Namensschilder · " + bsDate();
+  pages.forEach((pg, i) => {
+    const sv = ops; ops = pg;
+    txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY);
     ops = sv;
   });
 
+  /* PDF zusammenbauen */
   const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
   const kids = [];
-  pages.forEach(p => { const st = p.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
   objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
   let out = "%PDF-1.4\n"; const off = [];
   objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
-  const xr = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const xr2 = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xr2}\n%%EOF`;
   const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
   const d = new Date(), p2 = n => String(n).padStart(2, "0");
   return new File([u], "Bestellung Namensschilder " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
