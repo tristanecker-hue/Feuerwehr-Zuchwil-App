@@ -1,4 +1,4 @@
-const APP_VERSION = "1.295";
+const APP_VERSION = "1.296";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1725,7 +1725,7 @@ function bsMigrate() {
   (BSTATE.l2 || []).forEach(r => put(r, "b"));
   BSTATE.nm = nm; delete BSTATE.l1; delete BSTATE.l2;
 }
-const bsMailB = () => (BSTATE.mailB != null && BSTATE.mailB !== "" ? BSTATE.mailB : ((BSEED || {}).mailBetreff || "Bestellung Namensklett"));
+const bsMailB = () => (BSTATE.mailB != null && BSTATE.mailB !== "" ? BSTATE.mailB : ((BSEED || {}).mailBetreff || "Bestellung Feuerwehr Zuchwil"));
 const bsMailT = () => (BSTATE.mailT != null && BSTATE.mailT !== "" ? BSTATE.mailT : ((BSEED || {}).mailText || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan"));
 const bsList = () => { bsMigrate(); return BSTATE.nm; };
 const bsRows = k => bsList().filter(r => bsName(r) && (k === "l1" ? r.a : r.b));
@@ -1913,7 +1913,7 @@ async function hoSeed() {
     return HSEED = JSON.parse(new TextDecoder().decode(pt));
   } catch (e) { return null; }
 }
-const hoMailB = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailB || {})[k]; if (eig) return eig; return k === "best" ? (S.mailBetreffB || "Bestellung Bundhosen Aviator") : (S.mailBetreffO || "Offerte Bundhosen Aviator"); };
+const hoMailB = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailB || {})[k]; if (eig) return eig; return k === "best" ? (S.mailBetreffB || "Bestellung Feuerwehr Zuchwil") : (S.mailBetreffO || "Anfrage Feuerwehr Zuchwil"); };
 const hoMailT = S => { const k = HSTATE.k || "best"; const eig = (HSTATE.mailT || {})[k]; if (eig) return eig; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nViele Grüsse\nTristan") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nViele Grüsse\nTristan"); };
 const hoAnz = r => { const n = parseInt(r.a, 10); return n > 0 ? n : 0; };
 const hoRows = () => HSTATE.r.filter(r => hoAnz(r) > 0 && (r.b || "").trim());
