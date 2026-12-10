@@ -772,3 +772,12 @@ body.ifon { overflow: hidden; }
 .nfig .nimg { margin: 0; }
 .nthc { display: flex; flex-direction: column; gap: 6px; }
 .nthcap { width: 100%; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: .85rem; }
+
+/* Bestellung Namensschilder */
+.nsrow { display: grid; grid-template-columns: 52px 1fr 1fr 34px; gap: 6px; margin-bottom: 6px; align-items: center; }
+.nsrow input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
+.nsdel { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 10px; height: 38px; font-size: 18px; line-height: 1; cursor: pointer; }
+.nsdel:hover { color: var(--red); border-color: var(--red); }
+.nsadr { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 8px; }
+.nsadr input { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
+.wform textarea { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font: inherit; width: 100%; resize: vertical; }

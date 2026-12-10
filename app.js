@@ -1,4 +1,4 @@
-const APP_VERSION = "1.267";
+const APP_VERSION = "1.268";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1298,10 +1298,11 @@ function logView() {
   state.mod = null; state.sub = null; state.view = "log"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Logistik</h1><p>Fahrzeuge, Geräte, Wartungen und Notizen.</p></section>
-    <div class="menu"><button class="mbtn main" id="l-fz">Fahrzeuge</button><button class="mbtn main" id="l-ger">Geräte</button></div>
+    <div class="menu"><button class="mbtn main" id="l-fz">Fahrzeuge</button><button class="mbtn main" id="l-ger">Geräte</button><button class="mbtn main" id="l-ns">Persönliche Ausrüstung (PSA)</button></div>
     <p class="foot">Wartungen hakst du direkt beim Fahrzeug oder Gerät ab. <button class="linkbtn" id="l-wart">Jahresübersicht aller Wartungen öffnen</button></p>`;
   document.getElementById("l-fz").onclick = () => fzView("Fahrzeuge");
   document.getElementById("l-ger").onclick = () => fzView("Material");
+  document.getElementById("l-ns").onclick = () => bsView();
   document.getElementById("l-wart").onclick = () => { state.wy = 0; wartView(); };
   window.scrollTo(0, 0);
 }
@@ -1584,6 +1585,212 @@ function fzEdit(name, kind) {
     if (!name && !fzList(false, K).includes(nm)) { const key = K === "Material" ? "addg" : "add"; FSTATE[key] = FSTATE[key] || []; FSTATE[key].push(nm); }
     state.fzFrom = null; fzSave(); fzDetail(nm);
   };
+}
+
+/* ---------- Logistik: Bestellung Namensschilder ---------- */
+/* Adressen, Kontakt und Groessen stehen verschluesselt in psa.enc, nicht im offenen Code. */
+const BS_DEF = () => ({ art: "", g1: "Grösse 1", g2: "Grösse 2", re: ["", "", "", "", "", ""], li: ["", "", "", ""], kon: "", hin: "", l1: [], l2: [], t: 0 });
+let BSEED = null;
+async function bsSeedLoad() {
+  if (BSEED) return BSEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("psa.enc"); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    return BSEED = JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) { return null; }
+}
+function bsSeedFill() {
+  if (!BSEED) return false;
+  const leer = a2 => !(a2 || []).some(x => (x || "").trim());
+  let ch = false;
+  if (!(BSTATE.art || "").trim()) { BSTATE.art = BSEED.art; ch = true; }
+  if (BSTATE.g1 === "Grösse 1") { BSTATE.g1 = BSEED.g1; ch = true; }
+  if (BSTATE.g2 === "Grösse 2") { BSTATE.g2 = BSEED.g2; ch = true; }
+  if (leer(BSTATE.re)) { BSTATE.re = BSEED.re.slice(); ch = true; }
+  if (leer(BSTATE.li)) { BSTATE.li = BSEED.li.slice(); ch = true; }
+  if (!(BSTATE.kon || "").trim()) { BSTATE.kon = BSEED.kon; ch = true; }
+  if (!(BSTATE.hin || "").trim()) { BSTATE.hin = BSEED.hin; ch = true; }
+  return ch;
+}
+let BSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-bs") || "null"); if (o && o.l1) return Object.assign(BS_DEF(), o); } catch (e) {} return BS_DEF(); })();
+let bsT = 0;
+function bsSave() {
+  BSTATE.t = Date.now();
+  try { localStorage.setItem("fwz-bs", JSON.stringify(BSTATE)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(bsT); bsT = setTimeout(() => { FWZ.setDoc("namensschilder", BSTATE).catch(() => {}); }, 900);
+}
+async function bsPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const o = await FWZ.getDoc("namensschilder"); if (o && o.l1 && (o.t || 0) > (BSTATE.t || 0)) { BSTATE = Object.assign(BS_DEF(), o); try { localStorage.setItem("fwz-bs", JSON.stringify(BSTATE)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+const bsStk = r => { const n = parseInt(r.s, 10); return n > 0 ? n : 1; };
+const bsRows = k => (BSTATE[k] || []).filter(r => (r.v || "").trim() || (r.n || "").trim());
+const bsSum = k => bsRows(k).reduce((a, r) => a + bsStk(r), 0);
+const bsDate = () => new Date().toLocaleDateString("de-CH");
+
+function bsView() {
+  state.mod = null; state.sub = null; state.view = "bs"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const liste = k => `<div class="nslist" data-k="${k}">${(BSTATE[k] || []).map((r, i) => `<div class="nsrow" data-i="${i}">
+      <input class="nss" inputmode="numeric" value="${esc(r.s == null ? "" : r.s)}" placeholder="1" aria-label="Stück">
+      <input class="nsv" value="${esc(r.v || "")}" placeholder="Vorname" aria-label="Vorname" autocomplete="off">
+      <input class="nsn" value="${esc(r.n || "")}" placeholder="Nachname" aria-label="Nachname" autocomplete="off">
+      <button class="nsdel" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}</div>
+    <div class="row"><button class="btn nsadd" data-k="${k}">Name hinzufügen</button></div>`;
+  const adr = (k, tit) => `<details class="wgrp"><summary><span>${esc(tit)}</span><b>${(BSTATE[k] || []).length}</b></summary>
+    <div class="nsadr" data-k="${k}">${(BSTATE[k] || []).map((z, i) => `<input class="nsa" data-i="${i}" value="${esc(z)}" aria-label="${esc(tit)} Zeile ${i + 1}">`).join("")}</div></details>`;
+  app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellung Namensschilder: ausfüllen und als PDF exportieren. Eingaben werden automatisch gespeichert.</p></section>
+    <div class="wform"><label class="wf"><span>Artikel</span><input id="bs-art" value="${esc(BSTATE.art)}"></label></div>
+    <h3 class="zh">Grösse 1 · <span id="bs-t1">${bsSum("l1")}</span> Stück</h3>
+    <div class="wform"><label class="wf"><span>Bezeichnung</span><input id="bs-g1" value="${esc(BSTATE.g1)}"></label></div>
+    ${liste("l1")}
+    <h3 class="zh">Grösse 2 · <span id="bs-t2">${bsSum("l2")}</span> Stück</h3>
+    <div class="wform"><label class="wf"><span>Bezeichnung</span><input id="bs-g2" value="${esc(BSTATE.g2)}"></label></div>
+    ${liste("l2")}
+    <h3 class="zh">Adressen und Hinweise</h3>
+    ${adr("re", "Rechnungsadresse")}
+    ${adr("li", "Lieferadresse")}
+    <div class="wform"><label class="wf"><span>Hinweis für den Lieferanten</span><textarea id="bs-hin" rows="3">${esc(BSTATE.hin)}</textarea></label>
+      <label class="wf"><span>Rückfragen</span><input id="bs-kon" value="${esc(BSTATE.kon)}"></label></div>
+    <div class="note" id="bs-sum">Total: <b>${bsSum("l1") + bsSum("l2")}</b> Namensschilder</div>
+    <div class="row"><button class="btn primary" id="bs-pdf">PDF erstellen</button><button class="btn" id="bs-share">Teilen</button><button class="btn ghost" id="bs-clr">Namen leeren</button></div>
+    <div class="note" id="bs-msg" hidden></div>`;
+
+  const msg = document.getElementById("bs-msg");
+  const say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const tot = () => {
+    document.getElementById("bs-t1").textContent = bsSum("l1");
+    document.getElementById("bs-t2").textContent = bsSum("l2");
+    document.getElementById("bs-sum").innerHTML = "Total: <b>" + (bsSum("l1") + bsSum("l2")) + "</b> Namensschilder";
+  };
+  [["bs-art", "art"], ["bs-g1", "g1"], ["bs-g2", "g2"], ["bs-hin", "hin"], ["bs-kon", "kon"]].forEach(([id, k]) => {
+    const el = document.getElementById(id); el.oninput = () => { BSTATE[k] = el.value; bsSave(); };
+  });
+  app.querySelectorAll(".nsadr").forEach(box => {
+    const k = box.dataset.k;
+    box.querySelectorAll(".nsa").forEach(i => i.oninput = () => { BSTATE[k][+i.dataset.i] = i.value; bsSave(); });
+  });
+  app.querySelectorAll(".nslist").forEach(box => {
+    const k = box.dataset.k;
+    box.querySelectorAll(".nsrow").forEach(row => {
+      const i = +row.dataset.i, f = (cls, key) => { const el = row.querySelector(cls); el.oninput = () => { BSTATE[k][i][key] = el.value; tot(); bsSave(); }; };
+      f(".nss", "s"); f(".nsv", "v"); f(".nsn", "n");
+      row.querySelector(".nsdel").onclick = () => { BSTATE[k].splice(i, 1); bsSave(); bsView(); };
+    });
+  });
+  app.querySelectorAll(".nsadd").forEach(b => b.onclick = () => {
+    const k = b.dataset.k; BSTATE[k].push({ s: "1", v: "", n: "" }); bsSave(); bsView();
+    const rows = app.querySelectorAll('.nslist[data-k="' + k + '"] .nsrow'); const last = rows[rows.length - 1];
+    if (last) { last.querySelector(".nsv").focus(); last.scrollIntoView({ block: "center" }); }
+  });
+  document.getElementById("bs-clr").onclick = () => {
+    if (!confirm("Alle eingetragenen Namen löschen? Adressen und Grössen bleiben.")) return;
+    BSTATE.l1 = []; BSTATE.l2 = []; bsSave(); bsView();
+  };
+  document.getElementById("bs-pdf").onclick = () => {
+    if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
+    try { const f = bsPdf(); const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("PDF erstellt: " + f.name); }
+    catch (e) { say("PDF konnte nicht erstellt werden: " + e.message); }
+  };
+  document.getElementById("bs-share").onclick = async () => {
+    if (!bsRows("l1").length && !bsRows("l2").length) { say("Trage zuerst mindestens einen Namen ein."); return; }
+    try {
+      const f = bsPdf();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
+      else { const u = URL.createObjectURL(f); const a2 = document.createElement("a"); a2.href = u; a2.download = f.name; a2.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("Teilen geht auf diesem Gerät nicht, das PDF wurde geladen."); }
+    } catch (e) { if (e.name !== "AbortError") say("Teilen nicht möglich: " + e.message); }
+  };
+  bsPull().then(ok => { if (ok && state.view === "bs") return bsView(); return bsSeedLoad().then(() => { if (bsSeedFill()) { bsSave(); if (state.view === "bs") bsView(); } }); });
+  window.scrollTo(0, 0);
+}
+
+function bsPdf() {
+  const W = 595, H = 842, M = 46, TW = W - 2 * M, RED = "0.784 0.086 0.114", DARK = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49", LITE = "0.94 0.93 0.92";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/…/g, "...").replace(/×/g, "x").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const wrap = (t, size, bold, w) => { const out = []; let line = ""; fix(t).split(" ").forEach(word => { const x = line ? line + " " + word : word; if (wid(x, size, bold) > w && line) { out.push(line); line = word; } else line = x; }); if (line) out.push(line); return out; };
+  const pages = []; let ops = null, yy = 0;
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || DARK} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${lw || 1} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const newPage = () => { ops = []; pages.push(ops); rect(0, H - 34, W, 34, RED); txt("FEUERWEHR ZUCHWIL", M, H - 23, 12, true, "1 1 1"); const r = "Bereich Logistik"; txt(r, W - M - wid(r, 10, false), H - 22, 10, false, "1 1 1"); yy = H - 62; };
+  newPage();
+  const need = h => { if (yy - h < M + 26) { newPage(); return true; } return false; };
+
+  txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, yy - 17, 21, true, DARK); yy -= 26;
+  txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2 + "   ·   " + bsDate(), M, yy - 10, 10, false, GREY); yy -= 20;
+  line(M, yy, W - M, yy, RED, 2); yy -= 24;
+
+  const col2 = M + TW / 2;
+  txt("Rechnungsadresse", M, yy - 10, 10.5, true, DARK);
+  txt("Lieferadresse", col2, yy - 10, 10.5, true, DARK);
+  const re = (BSTATE.re || []).filter(x => (x || "").trim()), li = (BSTATE.li || []).filter(x => (x || "").trim());
+  for (let i = 0; i < Math.max(re.length, li.length); i++) {
+    if (re[i]) txt(re[i], M, yy - 25 - i * 13, 10, false, DARK);
+    if (li[i]) txt(li[i], col2, yy - 25 - i * 13, 10, false, DARK);
+  }
+  yy -= 25 + Math.max(re.length, li.length) * 13 + 14;
+
+  rect(M, yy - 20, TW, 20, LITE); rect(M, yy - 20, 3.5, 20, RED);
+  txt("Übersicht", M + 11, yy - 14, 11.5, true, DARK); yy -= 28;
+  const zeile = (a2, b2, bold) => { txt(a2, M + 4, yy - 10, 10.5, bold, DARK); const t = String(b2); txt(t, M + 300 - wid(t, 10.5, bold), yy - 10, 10.5, bold, DARK); yy -= 15; };
+  zeile(BSTATE.g1, bsSum("l1") + " Stück", false);
+  zeile(BSTATE.g2, bsSum("l2") + " Stück", false);
+  line(M + 4, yy + 3, M + 300, yy + 3, "0.8 0.8 0.8", .8);
+  zeile("Total", bsSum("l1") + bsSum("l2") + " Stück", true);
+  yy -= 8;
+  if ((BSTATE.hin || "").trim()) { wrap(BSTATE.hin, 9.5, false, TW).forEach(t => { need(14); txt(t, M + 4, yy - 10, 9.5, false, GREY); yy -= 12.5; }); yy -= 6; }
+
+  const tabelle = (titel, k) => {
+    const rows = bsRows(k); if (!rows.length) return;
+    need(80);
+    yy -= 8;
+    rect(M, yy - 20, TW, 20, LITE); rect(M, yy - 20, 3.5, 20, RED);
+    txt(titel + " - " + bsSum(k) + " Stück", M + 11, yy - 14, 11.5, true, DARK); yy -= 26;
+    const CP = M + 6, CS = M + 46, CV = M + 96, CN = M + 270;
+    const kopf = () => { txt("Pos.", CP, yy - 9, 9, true, GREY); txt("Stk.", CS, yy - 9, 9, true, GREY); txt("Vorname", CV, yy - 9, 9, true, GREY); txt("Nachname", CN, yy - 9, 9, true, GREY); yy -= 12; line(M, yy + 1, W - M, yy + 1, "0.8 0.8 0.8", .8); yy -= 4; };
+    kopf();
+    rows.forEach((r, i) => {
+      if (need(18)) { yy -= 10; kopf(); }
+      txt(String(i + 1), CP, yy - 10, 10, false, GREY);
+      txt(String(bsStk(r)), CS, yy - 10, 10, false, DARK);
+      txt(r.v || "", CV, yy - 10, 10, false, DARK);
+      txt(r.n || "", CN, yy - 10, 10, false, DARK);
+      yy -= 14.5;
+      line(M, yy + 3, W - M, yy + 3, "0.91 0.91 0.91", .5);
+    });
+    yy -= 10;
+  };
+  tabelle("Namensschild " + BSTATE.g1, "l1");
+  tabelle("Namensschild " + BSTATE.g2, "l2");
+
+  pages.forEach((p, i) => {
+    const sv = ops; ops = p;
+    line(M, M + 16, W - M, M + 16, "0.85 0.85 0.85", .8);
+    txt(BSTATE.kon || "Feuerwehr Zuchwil", M, M + 5, 8, false, GREY);
+    const pg = "Seite " + (i + 1) + " / " + pages.length;
+    txt(pg, W - M - wid(pg, 8, false), M + 5, 8, false, GREY);
+    ops = sv;
+  });
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const kids = [];
+  pages.forEach(p => { const st = p.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xr = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  const d = new Date(), p2 = n => String(n).padStart(2, "0");
+  return new File([u], "Bestellung Namensschilder " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
 }
 
 /* ---------- Logistik: Notizen (aus OneNote übernommen, in der App bearbeitbar) ---------- */
@@ -2487,7 +2694,8 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return logView();
+  if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
 /* ---------- Anmeldepflicht ---------- */
 let gateOffline = false;
 function gateNeeded() { return !!FWZ.enabled && !FWZ.user && !gateOffline; }
