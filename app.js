@@ -1,4 +1,4 @@
-const APP_VERSION = "1.304";
+const APP_VERSION = "1.305";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1680,7 +1680,7 @@ function psaMail(file, betreff, text, to, say) {
   location.href = "mailto:" + encodeURIComponent(to || "") + "?subject=" + encodeURIComponent(betreff) + "&body=" + encodeURIComponent(text + "\n\n(PDF «" + file.name + "» bitte anhängen – es wurde soeben geladen.)");
   if (say) say("Outlook öffnet mit Betreff und Text. Das PDF wurde geladen und muss noch angehängt werden.");
 }
-const psaMailBlock = (betreff, text, id, geaendert) => `<details class="wgrp" id="${id}-box"><summary><span>E-Mail-Text</span><b>${geaendert ? "eigen" : "Standard"}</b></summary>
+const psaMailBlock = (betreff, text, id, geaendert) => `<details class="wgrp wyear" id="${id}-box"><summary><span>E-Mail-Text</span><b>${geaendert ? "eigen" : "Standard"}</b></summary>
   <div class="wform"><label class="wf"><span>Betreff</span><input id="${id}-betreff" value="${esc(betreff)}"></label>
     <label class="wf"><span>Text</span><textarea id="${id}-text" rows="9">${esc(text)}</textarea></label></div>
   <div class="row"><button class="btn ghost" id="${id}-std">Standardtext</button></div></details>`;
@@ -1984,7 +1984,7 @@ function hoView() {
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
     <div class="row"><button class="btn" id="ho-add">Grösse hinzufügen</button></div>
     <div class="note" id="ho-sum"></div>
-    <details class="wgrp" id="ho-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
+    <details class="wgrp wyear" id="ho-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
       <div class="wform"><label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="ho-preis" inputmode="decimal" value="${esc(HSTATE.preis != null ? HSTATE.preis : (S.preis != null ? S.preis : ""))}"></label>
         <label class="wf"><span>MwSt.-Satz in %</span><input id="ho-mwst" inputmode="decimal" value="${esc(HSTATE.mwst != null ? HSTATE.mwst : (S.mwst != null ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
       ${(S.pr || []).length ? `<div class="hopr">${S.pr.map(([t, v]) => `<div class="hoprz"><span>${esc(t)}</span><b>${hoChf(v)}</b></div>`).join("")}<div class="hoprz tot"><span>Pro Hose</span><b>${hoChf(S.pr.reduce((x, y) => x + y[1], 0))}</b></div></div><p class="foot">${esc(S.prQ || "")}</p>` : ""}

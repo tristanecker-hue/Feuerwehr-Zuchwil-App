@@ -824,3 +824,17 @@ body.ifon { overflow: hidden; }
 .nsall { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .nsalllab { grid-column: span 2; font-size: .82rem; color: var(--muted); padding-left: 2px; }
 .horow.ho1 { grid-template-columns: 1fr 1fr 28px; }
+/* PSA-Formulare (Klett, Hüsler) in der Desktop-Ansicht */
+html.dv #app:has(#bs-sum) > *, html.dv #app:has(#ho-sum) > * { max-width: 820px; }
+html.dv #app:has(#bs-sum) .nsleg, html.dv #app:has(#ho-sum) .nsleg { gap: 18px; }
+html.dv .nslegi { flex-direction: row; align-items: center; gap: 12px; }
+html.dv .nslegi .nsmuster { width: 190px; flex: none; }
+html.dv .nslegi b { align-self: flex-start; }
+html.dv .row.lief { max-width: 560px; }
+html.dv .row.lief .btn { max-width: 200px; }
+html.dv .nsrow2 { grid-template-columns: 60px 1fr 1fr 44px 44px 44px 36px; gap: 8px; }
+html.dv .nsall .nsalllab { font-size: .9rem; }
+html.dv .horow { grid-template-columns: 1fr 1fr 1fr 36px; gap: 10px; max-width: 620px; }
+html.dv .horow.ho1 { grid-template-columns: 1fr 1fr 36px; max-width: 480px; }
+html.dv .hopr { max-width: 620px; }
+.btn.nsupl { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
