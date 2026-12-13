@@ -1,4 +1,4 @@
-const APP_VERSION = "1.311";
+const APP_VERSION = "1.312";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2440,14 +2440,12 @@ async function gPdf() {
   rect(M, y, TW, 4.5, RED);
   y -= 22;
 
-  const lief = (S.firma || []).filter(x => x), li = psaLief(GSTATE.liw).filter(x => (x || "").trim());
+  const li = psaLief(GSTATE.liw).filter(x => (x || "").trim());
   const re = (B.re || []).filter(x => (x || "").trim());
-  const CW3 = (TW - 2 * GAP) / 3;
-  const bh = 24 + Math.max(lief.length, li.length, re.length, 1) * 12.6 + 8;
-  const adr = (x, tit, list) => { rect(x, y - bh, CW3, bh, BOX); txt(tit, x + 8, y - 15, 8.5, true, RED); list.forEach((z, i) => txt(z, x + 8, y - 30 - i * 12.6, 8.5, i === 0, TXT)); };
-  adr(M, "Lieferant", lief);
-  adr(M + CW3 + GAP, "Rechnungsadresse", re);
-  adr(M + 2 * (CW3 + GAP), "Lieferadresse", li);
+  const bh = 24 + Math.max(li.length, re.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  adr(M, "Rechnungsadresse", re);
+  adr(M + CW + GAP, "Lieferadresse", li);
   y -= bh + 14;
 
   let yl = y;
@@ -2726,14 +2724,12 @@ async function wgPdf() {
   rect(M, y, TW, 4.5, RED);
   y -= 22;
 
-  const lief = (S.firma || []).filter(x => x), li = psaLief(WGSTATE.liw).filter(x => (x || "").trim());
+  const li = psaLief(WGSTATE.liw).filter(x => (x || "").trim());
   const re = (B.re || []).filter(x => (x || "").trim());
-  const CW3 = (TW - 2 * GAP) / 3;
-  const bh = 24 + Math.max(lief.length, li.length, re.length, 1) * 12.6 + 8;
-  const adr = (x, tit, list) => { rect(x, y - bh, CW3, bh, BOX); txt(tit, x + 8, y - 15, 8.5, true, RED); list.forEach((z, i) => txt(z, x + 8, y - 30 - i * 12.6, 8.5, i === 0, TXT)); };
-  adr(M, "Lieferant", lief);
-  adr(M + CW3 + GAP, "Rechnungsadresse", re);
-  adr(M + 2 * (CW3 + GAP), "Lieferadresse", li);
+  const bh = 24 + Math.max(li.length, re.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  adr(M, "Rechnungsadresse", re);
+  adr(M + CW + GAP, "Lieferadresse", li);
   y -= bh + 14;
 
   let yl = y;
