@@ -1,4 +1,4 @@
-const APP_VERSION = "1.306";
+const APP_VERSION = "1.307";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2233,13 +2233,283 @@ async function hoPdf() {
   return new File([u], (best ? "Bestellung" : "Anfrage") + " " + (S.kurz || HART[HK].name) + " " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
 }
 
+/* ---------- PSA: Innostick, Bestellung Gradabzeichen ---------- */
+let GSEED = null, GFILE = null, gT = 0, gBT = 0;
+let GSTATE = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-grad") || "null"); if (x && x.q) return x; } catch (e) {} return { q: {}, k: "best", t: 0 }; })();
+function gSave() {
+  GSTATE.t = Date.now();
+  try { localStorage.setItem("fwz-grad", JSON.stringify(GSTATE)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(gT); gT = setTimeout(() => { FWZ.setDoc("gradabzeichen", GSTATE).catch(() => {}); }, 900);
+}
+async function gPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const x = await FWZ.getDoc("gradabzeichen"); if (x && x.q && (x.t || 0) > (GSTATE.t || 0)) { GSTATE = x; try { localStorage.setItem("fwz-grad", JSON.stringify(x)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+async function gSeed() {
+  if (GSEED) return GSEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("psa-grad.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    GSEED = JSON.parse(new TextDecoder().decode(pt));
+    if (!GSTATE.mail && GSEED.mail) GSTATE.mail = GSEED.mail;
+    return GSEED;
+  } catch (e) { return null; }
+}
+const gZahl = x => { const n = parseInt(x, 10); return n > 0 ? n : 0; };
+const gMenge = (grad, v) => gZahl(((GSTATE.q || {})[grad] || {})[v]);
+const gVar = () => (GSEED && GSEED.var) || [["a", "Achselschlaufe"], ["g", "Klett gross"], ["k", "Klett klein"]];
+const gGrade = () => (GSEED && GSEED.grade) || [];
+const gZeilen = () => { const out = []; gGrade().forEach(grad => gVar().forEach(([v, nm]) => { const n = gMenge(grad, v); if (n) out.push({ grad, v, nm, n }); })); return out; };
+const gTotal = () => gZeilen().reduce((a, r) => a + r.n, 0);
+const gPreis = v => { const e = ((GSTATE.preis || {})[v]); if (e != null && e !== "") return +e; const sp = ((GSEED || {}).preis || {})[v]; return +sp || 0; };
+const gMwst = () => (GSTATE.mwst != null && GSTATE.mwst !== "" ? +GSTATE.mwst / 100 : ((GSEED || {}).mwst || 0));
+const gSumme = () => gZeilen().reduce((a, r) => a + r.n * gPreis(r.v), 0);
+const gMailB = () => { const k = GSTATE.k || "best", eig = (GSTATE.mailB || {})[k]; if (eig) return eig; const S = GSEED || {}; return k === "best" ? (S.mailBetreffB || "Bestellung Feuerwehr Zuchwil") : (S.mailBetreffO || "Anfrage Feuerwehr Zuchwil"); };
+const gMailT = () => { const k = GSTATE.k || "best", eig = (GSTATE.mailT || {})[k]; if (eig) return eig; const S = GSEED || {}; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nFreundliche Grüsse\nT. Ecker") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nFreundliche Grüsse\nT. Ecker"); };
+function gBuild(ms) {
+  clearTimeout(gBT);
+  gBT = setTimeout(() => { if (!gZeilen().length) { GFILE = null; return; } gPdf().then(f => { GFILE = f; }).catch(() => { GFILE = null; }); }, ms == null ? 500 : ms);
+}
+
+function innoView() {
+  state.mod = null; state.sub = null; state.view = "inno"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Innostick</h1><p>Bestellungen bei der Innostick GmbH, Zürich.</p></section>
+    <div class="menu"><button class="mbtn main" id="inno-grad">Bestellung Gradabzeichen</button></div>`;
+  document.getElementById("inno-grad").onclick = () => gradView();
+  window.scrollTo(0, 0);
+}
+
+function gradView() {
+  state.mod = null; state.sub = null; state.view = "grad"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const S = GSEED || {}, VA = gVar(), GR = gGrade();
+  const kopfz = `<div class="grow gkopf"><span>Grad</span>${VA.map(([v, nm]) => `<span>${esc(nm)}</span>`).join("")}</div>`;
+  const zeilen = GR.map(grad => `<div class="grow" data-g="${esc(grad)}"><span class="gname">${esc(grad)}</span>${VA.map(([v]) => `<input class="gq" data-v="${v}" inputmode="numeric" placeholder="0" aria-label="${esc(grad)} ${esc(v)}" value="${esc((((GSTATE.q || {})[grad] || {})[v]) || "")}">`).join("")}</div>`).join("");
+  app.innerHTML = `<section class="hero"><h1>Gradabzeichen</h1><p>${esc(S.art || "Gradabzeichen")}: Anzahl je Grad und Ausführung erfassen, dann als PDF ausgeben.</p></section>
+    ${psaLiefBtn(GSTATE.liw, "g-lief")}
+    <div class="row lief"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(GSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
+    ${S.aus ? `<p class="foot">${esc(S.aus)}</p>` : ""}
+    ${GR.length ? kopfz + `<div class="glist">${zeilen}</div>` : '<p class="foot">Stammdaten werden geladen …</p>'}
+    <div class="note" id="g-sum"></div>
+    <details class="wgrp wyear" id="g-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
+      <div class="wform">${VA.map(([v, nm]) => `<label class="wf"><span>${esc(nm)} exkl. MwSt.</span><input class="gpr" data-v="${v}" inputmode="decimal" value="${esc(gPreis(v) || "")}"></label>`).join("")}
+        <label class="wf"><span>MwSt.-Satz in %</span><input id="g-mwst" inputmode="decimal" value="${esc(GSTATE.mwst != null && GSTATE.mwst !== "" ? GSTATE.mwst : (S.mwst ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
+      ${S.prQ ? `<p class="foot">${esc(S.prQ)}</p>` : ""}</details>
+    <div class="row"><button class="btn primary" id="g-pdf">PDF öffnen</button><button class="btn" id="g-mail">Per Mail</button></div>
+    <div class="row"><button class="btn" id="g-print">Drucken</button><button class="btn" id="g-xls">Als Excel</button></div>
+    <div class="row"><button class="btn" id="g-share">Teilen</button><button class="btn ghost" id="g-clr">Zurücksetzen</button></div>
+    <div class="wform"><label class="wf mailf"><span>E-Mail des Lieferanten (optional)</span><input id="g-mailto" type="email" inputmode="email" value="${esc(GSTATE.mail || "")}" placeholder="z. B. info@lieferant.ch"></label></div>
+    ${psaMailBlock(gMailB(), gMailT(), "g-mt", !!((GSTATE.mailB || {})[GSTATE.k || "best"] || (GSTATE.mailT || {})[GSTATE.k || "best"]))}
+    <div class="note nschoose" id="g-imp" hidden></div>
+    <div class="note" id="g-msg" hidden></div>`;
+  const msg = document.getElementById("g-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const sum = () => {
+    const n = gTotal(), ex = gSumme(), mw = gMwst();
+    document.getElementById("g-sum").innerHTML = `<b>${n}</b> ${n === 1 ? "Abzeichen" : "Abzeichen"}` + (ex ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + mw))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "");
+  };
+  sum();
+  app.querySelectorAll(".grow[data-g]").forEach(row => {
+    const grad = row.dataset.g;
+    row.querySelectorAll(".gq").forEach(el => el.oninput = () => {
+      GSTATE.q = GSTATE.q || {}; GSTATE.q[grad] = GSTATE.q[grad] || {};
+      GSTATE.q[grad][el.dataset.v] = el.value.replace(/[^\d]/g, "");
+      sum(); gSave(); gBuild();
+    });
+  });
+  app.querySelectorAll(".gpr").forEach(el => el.oninput = () => { GSTATE.preis = GSTATE.preis || {}; GSTATE.preis[el.dataset.v] = el.value.replace(",", "."); sum(); gSave(); gBuild(); });
+  const mw2 = document.getElementById("g-mwst"); if (mw2) mw2.oninput = () => { GSTATE.mwst = mw2.value.replace(",", "."); sum(); gSave(); };
+  app.querySelectorAll("#g-lief [data-l]").forEach(b => b.onclick = () => { GSTATE.liw = b.dataset.l; gSave(); gBuild(0); gradView(); });
+  app.querySelectorAll('.row.lief [data-k]').forEach(b => b.onclick = () => { GSTATE.k = b.dataset.k; gSave(); gBuild(0); gradView(); });
+  const gm = document.getElementById("g-mailto"); if (gm) gm.oninput = () => { GSTATE.mail = gm.value.trim(); gSave(); };
+  ["betreff", "text"].forEach(f => { const el = document.getElementById("g-mt-" + f); if (el) el.oninput = () => { const k = GSTATE.k || "best", sl = f === "betreff" ? "mailB" : "mailT"; GSTATE[sl] = GSTATE[sl] || {}; GSTATE[sl][k] = el.value; gSave(); }; });
+  const std = document.getElementById("g-mt-std");
+  if (std) std.onclick = () => { const k = GSTATE.k || "best"; if (GSTATE.mailB) delete GSTATE.mailB[k]; if (GSTATE.mailT) delete GSTATE.mailT[k]; gSave(); gradView(); };
+  document.getElementById("g-clr").onclick = () => { if (!confirm("Alle Anzahlen zurücksetzen?")) return; GSTATE.q = {}; gSave(); gBuild(0); gradView(); };
+  const bereit = () => { if (!gZeilen().length) { say("Trage zuerst bei mindestens einem Grad eine Anzahl ein."); return false; } if (!GFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); gBuild(0); return false; } return true; };
+  document.getElementById("g-pdf").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(GFILE), w = window.open(u, "_blank");
+    if (!w) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
+  };
+  document.getElementById("g-share").onclick = () => {
+    if (!bereit()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [GFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
+    navigator.share({ files: [GFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich."); });
+  };
+  document.getElementById("g-print").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(GFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
+  };
+  const gWahl = (titel, opts) => {
+    const box = document.getElementById("g-imp");
+    box.hidden = false;
+    box.innerHTML = `<p>${titel}</p><div class="row">${opts.map(([v, t, cls]) => `<button class="btn ${cls || ""}" data-z="${v}">${esc(t)}</button>`).join("")}</div>`;
+    box.scrollIntoView({ block: "center" });
+    return new Promise(res => box.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { box.hidden = true; box.innerHTML = ""; res(b2.dataset.z); }));
+  };
+  document.getElementById("g-mail").onclick = async () => {
+    if (!bereit()) return;
+    const betr = gMailB(), txt = gMailT();
+    if ((GSTATE.mail || "").trim() && navigator.canShare && navigator.canShare({ files: [GFILE] })) {
+      const w = await gWahl("<b>Mail senden</b><br>Mit Anhang gibt iOS die Adresse nicht mit, mit Adresse fehlt der Anhang.",
+        [["anh", "PDF anhängen", "primary"], ["adr", "Mit Adresse"], ["x", "Abbrechen", "ghost"]]);
+      if (w === "x") return;
+      if (w === "adr") { psaMailOutlook(betr, txt, GSTATE.mail, say, GFILE); return; }
+    }
+    psaMail(GFILE, betr, txt, GSTATE.mail, say);
+  };
+  document.getElementById("g-xls").onclick = () => {
+    const B = BSEED || {}, li = psaLief(GSTATE.liw), best = (GSTATE.k || "best") === "best", mw = gMwst(), ex = gSumme();
+    const pos = [["Pos.", "Grad", "Ausführung", "Anzahl", "Preis exkl. MwSt."]].concat(gZeilen().map((r, i) => [i + 1, r.grad, r.nm, r.n, gPreis(r.v) || ""]));
+    const kopf = [[best ? "Bestellung" : "Offerte", S.art || "Gradabzeichen"], ["Datum", new Date().toLocaleDateString("de-CH")],
+      ["Ausführung", S.aus || ""], [], ["Anzahl total", gTotal()],
+      ["Total exkl. MwSt.", ex ? Math.round(ex * 100) / 100 : ""], ["MwSt.-Satz", mw ? Math.round(mw * 1000) / 10 + " %" : ""],
+      ["Total inkl. MwSt.", ex ? Math.round(ex * (1 + mw) * 100) / 100 : ""],
+      [], ["Lieferant"], ...((S.firma || []).map(x => [x])),
+      [], ["Rechnungsadresse"], ...((B.re || []).filter(x => x).map(x => [x])), [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x])];
+    psaDl(xlsxFile((best ? "Bestellung" : "Anfrage") + " Gradabzeichen " + psaDat() + ".xlsx", [{ name: "Positionen", rows: pos }, { name: best ? "Bestellung" : "Offerte", rows: kopf }]), say);
+  };
+  gBuild(0);
+  gPull().then(ok => { if (ok && state.view === "grad") gradView(); });
+  if (!GSEED || !BSEED) Promise.all([gSeed(), bsSeedLoad()]).then(() => { if (state.view === "grad") gradView(); });
+  window.scrollTo(0, 0);
+}
+
+async function gPdf() {
+  const S = (await gSeed()) || GSEED || {};
+  await bsSeedLoad();
+  const B = BSEED || {}, IM = await bsImgs();
+  const best = (GSTATE.k || "best") === "best";
+  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const wrap = (t, size, bold, w) => { const out = []; let l2 = ""; fix(t).split(" ").forEach(word => { const x = l2 ? l2 + " " + word : word; if (wid(x, size, bold) > w && l2) { out.push(l2); l2 = word; } else l2 = x; }); if (l2) out.push(l2); return out; };
+  const pages = []; let ops = null;
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const txtR = (t, xr2, Y, size, bold, col) => txt(t, xr2 - wid(t, size, bold), Y, size, bold, col);
+  const txtC = (t, xc, Y, size, bold, col) => txt(t, xc - wid(t, size, bold) / 2, Y, size, bold, col);
+  const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
+  const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const newPage = () => { ops = []; pages.push(ops); };
+  newPage();
+
+  const rows = gZeilen();
+  img(IM.logo, W - M - 100, H - 70, 100);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen"), 16, true, TW - 118);
+  let y = H - 68;
+  tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
+  y -= (tl.length - 1) * 18 + 20;
+  txt("Artikel " + (S.artNr || "") + "   ·   " + new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
+  y -= 16;
+  rect(M, y, TW, 4.5, RED);
+  y -= 22;
+
+  const lief = (S.firma || []).filter(x => x), li = psaLief(GSTATE.liw).filter(x => (x || "").trim());
+  const bh = 24 + Math.max(lief.length, li.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  adr(M, "Lieferant", lief);
+  adr(M + CW + GAP, "Lieferadresse", li);
+  y -= bh + 14;
+
+  let yl = y;
+  rect(M, yl - 16, CW, 16, DARK);
+  txt("Übersicht", M + 8, yl - 11.5, 9, true, "1 1 1");
+  txtR("Anzahl", M + CW - 8, yl - 11.5, 9, true, "1 1 1");
+  yl -= 16;
+  line(M, yl, M + CW, yl, LINE, .6);
+  const zl = (a, b, tot) => {
+    const h = 16;
+    if (tot) rect(M, yl - h, CW, h, TOTBG);
+    txt(a, M + 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    txtR(String(b), M + CW - 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    yl -= h;
+    line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
+  };
+  gVar().forEach(([v, nm]) => { const n = rows.filter(r => r.v === v).reduce((a, r) => a + r.n, 0); if (n) zl(nm, n + " Stk."); });
+  zl("Total", gTotal() + " Stück", true);
+
+  const xr = M + CW + GAP;
+  const hinw = best
+    ? ["Bitte liefern Sie die unten aufgeführten Gradabzeichen an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
+    : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), "Bitte bestätigen Sie uns die Offerte."];
+  const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
+  const ah = 24 + hl.length * 10 + 8;
+  let yr = y;
+  rect(xr, yr - ah, CW, ah, GELB);
+  txt(best ? "Bestellung" : "Offerte", xr + 10, yr - 15, 9, true, RED);
+  hl.forEach((t, i) => txt(t, xr + 10, yr - 29 - i * 10, 7.8, false, RED));
+  yr -= ah;
+
+  y = Math.min(yl, yr) - 18;
+  if ((B.kon || "").trim()) { txt(B.kon, M, y - 8, 8.5, false, BLAU); line(M, y - 10.5, M + wid(B.kon, 8.5, false), y - 10.5, BLAU, .5); y -= 22; }
+
+  const RH = 15, THEAD = 15;
+  rect(M, y - 16, TW, 16, DARK);
+  txt("Positionen", M + 8, y - 11.5, 9, true, "1 1 1");
+  y -= 20;
+  const kopf = () => {
+    rect(M, y - THEAD, TW, THEAD, RED);
+    [["Pos.", 10], ["Anzahl", 70], ["Grad", 150], ["Ausführung", 300]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    y -= THEAD;
+  };
+  kopf();
+  rows.forEach((r, i) => {
+    if (y - RH < M + 40) { newPage(); y = H - 60; kopf(); }
+    txt(String(i + 1), M + 12, y - 10.5, 8.5, false, GREY);
+    txt(String(r.n), M + 76, y - 10.5, 8.5, false, TXT);
+    txt(r.grad, M + 152, y - 10.5, 8.5, false, TXT);
+    txt(r.nm, M + 302, y - 10.5, 8.5, false, TXT);
+    y -= RH;
+    line(M, y, W - M, y, LINE, .5);
+  });
+  y -= 22;
+  txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
+  (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
+
+  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen") + " · " + new Date().toLocaleDateString("de-CH");
+  pages.forEach((pg, i) => { const sv = ops; ops = pg; txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY); ops = sv; });
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const kids = [];
+  pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  return new File([u], (best ? "Bestellung" : "Anfrage") + " Gradabzeichen " + psaDat() + ".pdf", { type: "application/pdf" });
+}
+
 function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-hus").onclick = () => husView();
+  document.getElementById("psa-inno").onclick = () => innoView();
   window.scrollTo(0, 0);
 }
 
@@ -3526,7 +3796,7 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView();
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "inno") return psaView();
   if (state.view === "ho") return husView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
