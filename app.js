@@ -1,4 +1,4 @@
-const APP_VERSION = "1.310";
+const APP_VERSION = "1.311";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2441,10 +2441,13 @@ async function gPdf() {
   y -= 22;
 
   const lief = (S.firma || []).filter(x => x), li = psaLief(GSTATE.liw).filter(x => (x || "").trim());
-  const bh = 24 + Math.max(lief.length, li.length, 1) * 12.6 + 8;
-  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  const re = (B.re || []).filter(x => (x || "").trim());
+  const CW3 = (TW - 2 * GAP) / 3;
+  const bh = 24 + Math.max(lief.length, li.length, re.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW3, bh, BOX); txt(tit, x + 8, y - 15, 8.5, true, RED); list.forEach((z, i) => txt(z, x + 8, y - 30 - i * 12.6, 8.5, i === 0, TXT)); };
   adr(M, "Lieferant", lief);
-  adr(M + CW + GAP, "Lieferadresse", li);
+  adr(M + CW3 + GAP, "Rechnungsadresse", re);
+  adr(M + 2 * (CW3 + GAP), "Lieferadresse", li);
   y -= bh + 14;
 
   let yl = y;
@@ -2553,7 +2556,7 @@ async function wgSeed() {
   } catch (e) { return null; }
 }
 const wgAnz = () => { const n = parseInt(WGSTATE.n, 10); return n > 0 ? n : 0; };
-const wgAn = k => !((WGSTATE.on || {})[k] === 0);
+const wgAn = () => true;
 const wgPos = () => (WGSEED && WGSEED.pos) || [];
 const wgPreis = k => { const e = ((WGSTATE.preis || {})[k]); if (e != null && e !== "") return +e; const sp = ((WGSEED || {}).preis || {})[k]; return +sp || 0; };
 const wgMwst = () => (WGSTATE.mwst != null && WGSTATE.mwst !== "" ? +WGSTATE.mwst / 100 : ((WGSEED || {}).mwst || 0));
@@ -2586,16 +2589,16 @@ function wgView() {
   state.mod = null; state.sub = null; state.view = "weste"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const S = WGSEED || {}, PO = wgPos(), po = S.porto;
-  const zeile = (k, nm) => `<div class="wopt"><span>${esc(nm)}</span><button class="nstog${wgAn(k) ? " on" : ""}" data-o="${k}" aria-pressed="${wgAn(k) ? "true" : "false"}">${wgAn(k) ? "Ja" : "–"}</button></div>`;
+  const zeile = (nm, zus) => `<div class="wopt"><span>${esc(nm)}</span><span class="wje">${esc(zus)}</span></div>`;
   app.innerHTML = `<section class="hero"><h1>Warngilet</h1><p>${esc(S.art || "Warngilet")}: Anzahl erfassen, Zusätze wählen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(WGSTATE.liw, "w-lief")}
     <div class="row lief"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(WGSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
     ${S.bild ? `<img class="wmuster" id="w-bild" src="${esc(S.bild)}" alt="Muster Warngilet" loading="lazy" onerror="this.remove()">` : ""}
     ${S.aus ? `<p class="foot">${esc(S.aus)}</p>` : ""}
     <div class="wform"><label class="wf"><span>Anzahl Warngilets</span><input id="w-n" inputmode="numeric" placeholder="0" value="${esc(WGSTATE.n || "")}"></label></div>
-    <p class="gkopf" style="margin-bottom:8px">Ausführung</p>
-    ${PO.filter(([k]) => k !== "w").map(([k, nm]) => zeile(k, nm)).join("")}
-    ${po ? zeile(po[0], po[1] + " (einmalig)") : ""}
+    <p class="gkopf" style="margin-bottom:8px">Enthalten je Warngilet</p>
+    ${PO.map(([k, nm]) => zeile(nm, "je Stk.")).join("")}
+    ${po ? zeile(po[1], "einmalig") : ""}
     <div class="note" id="w-sum"></div>
     <details class="wgrp wyear" id="w-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
       <div class="wform">${PO.concat(po ? [po] : []).map(([k, nm]) => `<label class="wf"><span>${esc(nm)} exkl. MwSt.</span><input class="wpr" data-k="${k}" inputmode="decimal" value="${esc(wgPreis(k) || "")}"></label>`).join("")}
@@ -2620,12 +2623,6 @@ function wgView() {
   if (bi) bi.onclick = () => lightbox([S.bild], 0, [esc(S.art || "Warngilet")]);
   const nf = document.getElementById("w-n");
   nf.oninput = () => { WGSTATE.n = nf.value.replace(/[^\d]/g, ""); sum(); wgSave(); wgBuild(); };
-  app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => {
-    const k = b.dataset.o;
-    WGSTATE.on = WGSTATE.on || {}; WGSTATE.on[k] = wgAn(k) ? 0 : 1;
-    b.classList.toggle("on", wgAn(k)); b.setAttribute("aria-pressed", wgAn(k) ? "true" : "false"); b.textContent = wgAn(k) ? "Ja" : "–";
-    sum(); wgSave(); wgBuild();
-  });
   app.querySelectorAll(".wpr").forEach(el => el.oninput = () => { WGSTATE.preis = WGSTATE.preis || {}; WGSTATE.preis[el.dataset.k] = el.value.replace(",", "."); sum(); wgSave(); });
   const mw2 = document.getElementById("w-mwst"); if (mw2) mw2.oninput = () => { WGSTATE.mwst = mw2.value.replace(",", "."); sum(); wgSave(); };
   app.querySelectorAll("#w-lief [data-l]").forEach(b => b.onclick = () => { WGSTATE.liw = b.dataset.l; wgSave(); wgBuild(0); wgView(); });
@@ -2730,10 +2727,13 @@ async function wgPdf() {
   y -= 22;
 
   const lief = (S.firma || []).filter(x => x), li = psaLief(WGSTATE.liw).filter(x => (x || "").trim());
-  const bh = 24 + Math.max(lief.length, li.length, 1) * 12.6 + 8;
-  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  const re = (B.re || []).filter(x => (x || "").trim());
+  const CW3 = (TW - 2 * GAP) / 3;
+  const bh = 24 + Math.max(lief.length, li.length, re.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW3, bh, BOX); txt(tit, x + 8, y - 15, 8.5, true, RED); list.forEach((z, i) => txt(z, x + 8, y - 30 - i * 12.6, 8.5, i === 0, TXT)); };
   adr(M, "Lieferant", lief);
-  adr(M + CW + GAP, "Lieferadresse", li);
+  adr(M + CW3 + GAP, "Rechnungsadresse", re);
+  adr(M + 2 * (CW3 + GAP), "Lieferadresse", li);
   y -= bh + 14;
 
   let yl = y;
