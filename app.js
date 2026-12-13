@@ -1,4 +1,4 @@
-const APP_VERSION = "1.309";
+const APP_VERSION = "1.310";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2524,14 +2524,301 @@ async function gPdf() {
   return new File([u], (best ? "Bestellung" : "Anfrage") + " Gradabzeichen " + psaDat() + ".pdf", { type: "application/pdf" });
 }
 
+/* ---------- PSA: Gallus Hautle, Bestellung Warngilet ---------- */
+let WGSEED = null, WGFILE = null, wgT = 0, wgBT = 0;
+let WGSTATE = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-weste") || "null"); if (x && typeof x === "object") return x; } catch (e) {} return { n: "", on: { w: 1, r: 1, b: 1, t: 1, v: 1, p: 1 }, k: "best", t: 0 }; })();
+function wgSave() {
+  WGSTATE.t = Date.now();
+  try { localStorage.setItem("fwz-weste", JSON.stringify(WGSTATE)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(wgT); wgT = setTimeout(() => { FWZ.setDoc("warngilet", WGSTATE).catch(() => {}); }, 900);
+}
+async function wgPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const x = await FWZ.getDoc("warngilet"); if (x && x.on && (x.t || 0) > (WGSTATE.t || 0)) { WGSTATE = x; try { localStorage.setItem("fwz-weste", JSON.stringify(x)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+async function wgSeed() {
+  if (WGSEED) return WGSEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("psa-haut.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    WGSEED = JSON.parse(new TextDecoder().decode(pt));
+    if (!WGSTATE.mail && WGSEED.mail) WGSTATE.mail = WGSEED.mail;
+    return WGSEED;
+  } catch (e) { return null; }
+}
+const wgAnz = () => { const n = parseInt(WGSTATE.n, 10); return n > 0 ? n : 0; };
+const wgAn = k => !((WGSTATE.on || {})[k] === 0);
+const wgPos = () => (WGSEED && WGSEED.pos) || [];
+const wgPreis = k => { const e = ((WGSTATE.preis || {})[k]); if (e != null && e !== "") return +e; const sp = ((WGSEED || {}).preis || {})[k]; return +sp || 0; };
+const wgMwst = () => (WGSTATE.mwst != null && WGSTATE.mwst !== "" ? +WGSTATE.mwst / 100 : ((WGSEED || {}).mwst || 0));
+const wgZeilen = () => {
+  const n = wgAnz(), out = [];
+  if (!n) return out;
+  wgPos().forEach(([k, nm]) => { if (wgAn(k)) out.push({ k, nm, n }); });
+  const po = (WGSEED || {}).porto;
+  if (po && wgAn(po[0])) out.push({ k: po[0], nm: po[1], n: 1 });
+  return out;
+};
+const wgSumme = () => wgZeilen().reduce((a, r) => a + r.n * wgPreis(r.k), 0);
+const wgMailB = () => { const k = WGSTATE.k || "best", eig = (WGSTATE.mailB || {})[k]; if (eig) return eig; const S = WGSEED || {}; return k === "best" ? (S.mailBetreffB || "Bestellung Feuerwehr Zuchwil") : (S.mailBetreffO || "Anfrage Feuerwehr Zuchwil"); };
+const wgMailT = () => { const k = WGSTATE.k || "best", eig = (WGSTATE.mailT || {})[k]; if (eig) return eig; const S = WGSEED || {}; return k === "best" ? (S.mailTextB || "Guten Tag\n\ngerne möchte ich eine Bestellung machen.\n\nFreundliche Grüsse\nT. Ecker") : (S.mailTextO || "Guten Tag\n\ngerne möchte ich eine Offerte einholen.\n\nFreundliche Grüsse\nT. Ecker"); };
+function wgBuild(ms) {
+  clearTimeout(wgBT);
+  wgBT = setTimeout(() => { if (!wgZeilen().length) { WGFILE = null; return; } wgPdf().then(f => { WGFILE = f; }).catch(() => { WGFILE = null; }); }, ms == null ? 500 : ms);
+}
+
+function hautView() {
+  state.mod = null; state.sub = null; state.view = "haut"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Gallus Hautle</h1><p>Bestellungen bei der Gallus Hautle AG, Wittenbach.</p></section>
+    <div class="menu"><button class="mbtn main" id="haut-w">Bestellung Warngilet</button></div>`;
+  document.getElementById("haut-w").onclick = () => wgView();
+  window.scrollTo(0, 0);
+}
+
+function wgView() {
+  state.mod = null; state.sub = null; state.view = "weste"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const S = WGSEED || {}, PO = wgPos(), po = S.porto;
+  const zeile = (k, nm) => `<div class="wopt"><span>${esc(nm)}</span><button class="nstog${wgAn(k) ? " on" : ""}" data-o="${k}" aria-pressed="${wgAn(k) ? "true" : "false"}">${wgAn(k) ? "Ja" : "–"}</button></div>`;
+  app.innerHTML = `<section class="hero"><h1>Warngilet</h1><p>${esc(S.art || "Warngilet")}: Anzahl erfassen, Zusätze wählen, dann als PDF ausgeben.</p></section>
+    ${psaLiefBtn(WGSTATE.liw, "w-lief")}
+    <div class="row lief"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(WGSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
+    ${S.bild ? `<img class="wmuster" id="w-bild" src="${esc(S.bild)}" alt="Muster Warngilet" loading="lazy" onerror="this.remove()">` : ""}
+    ${S.aus ? `<p class="foot">${esc(S.aus)}</p>` : ""}
+    <div class="wform"><label class="wf"><span>Anzahl Warngilets</span><input id="w-n" inputmode="numeric" placeholder="0" value="${esc(WGSTATE.n || "")}"></label></div>
+    <p class="gkopf" style="margin-bottom:8px">Ausführung</p>
+    ${PO.filter(([k]) => k !== "w").map(([k, nm]) => zeile(k, nm)).join("")}
+    ${po ? zeile(po[0], po[1] + " (einmalig)") : ""}
+    <div class="note" id="w-sum"></div>
+    <details class="wgrp wyear" id="w-pr"><summary><span>Preise (nur in der App)</span><b>CHF</b></summary>
+      <div class="wform">${PO.concat(po ? [po] : []).map(([k, nm]) => `<label class="wf"><span>${esc(nm)} exkl. MwSt.</span><input class="wpr" data-k="${k}" inputmode="decimal" value="${esc(wgPreis(k) || "")}"></label>`).join("")}
+        <label class="wf"><span>MwSt.-Satz in %</span><input id="w-mwst" inputmode="decimal" value="${esc(WGSTATE.mwst != null && WGSTATE.mwst !== "" ? WGSTATE.mwst : (S.mwst ? Math.round(S.mwst * 1000) / 10 : ""))}"></label></div>
+      ${S.prQ ? `<p class="foot">${esc(S.prQ)}</p>` : ""}</details>
+    <div class="row"><button class="btn primary" id="w-pdf">PDF öffnen</button><button class="btn" id="w-mail">Per Mail</button></div>
+    <div class="row"><button class="btn" id="w-print">Drucken</button><button class="btn" id="w-xls">Als Excel</button></div>
+    <div class="row"><button class="btn" id="w-share">Teilen</button><button class="btn ghost" id="w-clr">Zurücksetzen</button></div>
+    <div class="wform"><label class="wf mailf"><span>E-Mail des Lieferanten (optional)</span><input id="w-mailto" type="email" inputmode="email" value="${esc(WGSTATE.mail || "")}" placeholder="z. B. info@lieferant.ch"></label></div>
+    ${psaMailBlock(wgMailB(), wgMailT(), "w-mt", !!((WGSTATE.mailB || {})[WGSTATE.k || "best"] || (WGSTATE.mailT || {})[WGSTATE.k || "best"]))}
+    <div class="note nschoose" id="w-imp" hidden></div>
+    <div class="note" id="w-msg" hidden></div>`;
+  const msg = document.getElementById("w-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const sum = () => {
+    const n = wgAnz(), ex = wgSumme(), mw = wgMwst();
+    document.getElementById("w-sum").innerHTML = n
+      ? `<b>${n}</b> ${n === 1 ? "Warngilet" : "Warngilets"}` + (ex ? ` · Total exkl. MwSt. CHF ${hoChf(ex)} · inkl. CHF ${hoChf(ex * (1 + mw))}<br><span class="foot">Die Preise stehen nur hier in der App, nicht auf dem PDF.</span>` : "")
+      : "Trage zuerst die Anzahl Warngilets ein.";
+  };
+  sum();
+  const bi = document.getElementById("w-bild");
+  if (bi) bi.onclick = () => lightbox([S.bild], 0, [esc(S.art || "Warngilet")]);
+  const nf = document.getElementById("w-n");
+  nf.oninput = () => { WGSTATE.n = nf.value.replace(/[^\d]/g, ""); sum(); wgSave(); wgBuild(); };
+  app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => {
+    const k = b.dataset.o;
+    WGSTATE.on = WGSTATE.on || {}; WGSTATE.on[k] = wgAn(k) ? 0 : 1;
+    b.classList.toggle("on", wgAn(k)); b.setAttribute("aria-pressed", wgAn(k) ? "true" : "false"); b.textContent = wgAn(k) ? "Ja" : "–";
+    sum(); wgSave(); wgBuild();
+  });
+  app.querySelectorAll(".wpr").forEach(el => el.oninput = () => { WGSTATE.preis = WGSTATE.preis || {}; WGSTATE.preis[el.dataset.k] = el.value.replace(",", "."); sum(); wgSave(); });
+  const mw2 = document.getElementById("w-mwst"); if (mw2) mw2.oninput = () => { WGSTATE.mwst = mw2.value.replace(",", "."); sum(); wgSave(); };
+  app.querySelectorAll("#w-lief [data-l]").forEach(b => b.onclick = () => { WGSTATE.liw = b.dataset.l; wgSave(); wgBuild(0); wgView(); });
+  app.querySelectorAll('.row.lief [data-k]').forEach(b => b.onclick = () => { WGSTATE.k = b.dataset.k; wgSave(); wgBuild(0); wgView(); });
+  const gm = document.getElementById("w-mailto"); if (gm) gm.oninput = () => { WGSTATE.mail = gm.value.trim(); wgSave(); };
+  ["betreff", "text"].forEach(f => { const el = document.getElementById("w-mt-" + f); if (el) el.oninput = () => { const k = WGSTATE.k || "best", sl = f === "betreff" ? "mailB" : "mailT"; WGSTATE[sl] = WGSTATE[sl] || {}; WGSTATE[sl][k] = el.value; wgSave(); }; });
+  const std = document.getElementById("w-mt-std");
+  if (std) std.onclick = () => { const k = WGSTATE.k || "best"; if (WGSTATE.mailB) delete WGSTATE.mailB[k]; if (WGSTATE.mailT) delete WGSTATE.mailT[k]; wgSave(); wgView(); };
+  document.getElementById("w-clr").onclick = () => { if (!confirm("Anzahl zurücksetzen?")) return; WGSTATE.n = ""; wgSave(); wgBuild(0); wgView(); };
+  const bereit = () => { if (!wgZeilen().length) { say("Trage zuerst die Anzahl Warngilets ein."); return false; } if (!WGFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); wgBuild(0); return false; } return true; };
+  document.getElementById("w-pdf").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(WGFILE), w2 = window.open(u, "_blank");
+    if (!w2) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
+  };
+  document.getElementById("w-share").onclick = () => {
+    if (!bereit()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [WGFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
+    navigator.share({ files: [WGFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich."); });
+  };
+  document.getElementById("w-print").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(WGFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
+  };
+  const wgWahl = (titel, opts) => {
+    const box = document.getElementById("w-imp");
+    box.hidden = false;
+    box.innerHTML = `<p>${titel}</p><div class="row">${opts.map(([v, t, cls]) => `<button class="btn ${cls || ""}" data-z="${v}">${esc(t)}</button>`).join("")}</div>`;
+    box.scrollIntoView({ block: "center" });
+    return new Promise(res => box.querySelectorAll("[data-z]").forEach(b2 => b2.onclick = () => { box.hidden = true; box.innerHTML = ""; res(b2.dataset.z); }));
+  };
+  document.getElementById("w-mail").onclick = async () => {
+    if (!bereit()) return;
+    const betr = wgMailB(), txt = wgMailT();
+    if ((WGSTATE.mail || "").trim() && navigator.canShare && navigator.canShare({ files: [WGFILE] })) {
+      const w2 = await wgWahl("<b>Mail senden</b><br>Mit Anhang gibt iOS die Adresse nicht mit, mit Adresse fehlt der Anhang.",
+        [["anh", "PDF anhängen", "primary"], ["adr", "Mit Adresse"], ["x", "Abbrechen", "ghost"]]);
+      if (w2 === "x") return;
+      if (w2 === "adr") { psaMailOutlook(betr, txt, WGSTATE.mail, say, WGFILE); return; }
+      psaMail(WGFILE, betr, txt, WGSTATE.mail, say); return;
+    }
+    if ((WGSTATE.mail || "").trim()) { psaMailOutlook(betr, txt, WGSTATE.mail, say, WGFILE); return; }
+    psaMail(WGFILE, betr, txt, WGSTATE.mail, say);
+  };
+  document.getElementById("w-xls").onclick = () => {
+    const best = (WGSTATE.k || "best") === "best", S2 = WGSEED || {}, B = BSEED || {}, li = psaLief(WGSTATE.liw);
+    const ex = wgSumme(), mw = wgMwst();
+    const pos = [["Pos.", "Bezeichnung", "Anzahl", "Preis exkl. MwSt."]].concat(wgZeilen().map((r, i) => [i + 1, r.nm, r.n, wgPreis(r.k) || ""]));
+    const kopf = [[best ? "Bestellung" : "Offerte", S2.art || "Warngilet"], ["Datum", new Date().toLocaleDateString("de-CH")],
+      ["Anzahl Warngilets", wgAnz()], ["Total exkl. MwSt.", ex ? Math.round(ex * 100) / 100 : ""],
+      ["Total inkl. MwSt.", ex ? Math.round(ex * (1 + mw) * 100) / 100 : ""],
+      [], ["Lieferant"], ...((S2.firma || []).map(x => [x])),
+      [], ["Rechnungsadresse"], ...((B.re || []).filter(x => x).map(x => [x])), [], ["Lieferadresse"], ...li.filter(x => x).map(x => [x])];
+    psaDl(xlsxFile((best ? "Bestellung" : "Anfrage") + " Warngilet " + psaDat() + ".xlsx", [{ name: "Positionen", rows: pos }, { name: best ? "Bestellung" : "Offerte", rows: kopf }]), say);
+  };
+  wgBuild(0);
+  wgPull().then(ok => { if (ok && state.view === "weste") wgView(); });
+  if (!WGSEED || !BSEED) Promise.all([wgSeed(), bsSeedLoad()]).then(() => { if (state.view === "weste") wgView(); });
+  window.scrollTo(0, 0);
+}
+
+async function wgPdf() {
+  const S = (await wgSeed()) || WGSEED || {};
+  await bsSeedLoad();
+  const B = BSEED || {}, IM = await bsImgs();
+  const muster = S.bild ? await gImgGet(S.bild) : null;
+  const best = (WGSTATE.k || "best") === "best";
+  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const wrap = (t, size, bold, w2) => { const out = []; let l2 = ""; fix(t).split(" ").forEach(word => { const x = l2 ? l2 + " " + word : word; if (wid(x, size, bold) > w2 && l2) { out.push(l2); l2 = word; } else l2 = x; }); if (l2) out.push(l2); return out; };
+  const pages = []; let ops = null;
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const txtR = (t, xr2, Y, size, bold, col) => txt(t, xr2 - wid(t, size, bold), Y, size, bold, col);
+  const txtC = (t, xc, Y, size, bold, col) => txt(t, xc - wid(t, size, bold) / 2, Y, size, bold, col);
+  const rect = (x, Y, w2, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w2.toFixed(1)} ${h.toFixed(1)} re f`);
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
+  const img = (im, x, Y, w2) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w2 * im.h / im.w; ops.push(`q ${w2.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const newPage = () => { ops = []; pages.push(ops); };
+  newPage();
+
+  const rows = wgZeilen();
+  img(IM.logo, W - M - 100, H - 70, 100);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet"), 16, true, TW - 118);
+  let y = H - 68;
+  tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
+  y -= (tl.length - 1) * 18 + 20;
+  txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
+  y -= 16;
+  rect(M, y, TW, 4.5, RED);
+  y -= 22;
+
+  const lief = (S.firma || []).filter(x => x), li = psaLief(WGSTATE.liw).filter(x => (x || "").trim());
+  const bh = 24 + Math.max(lief.length, li.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  adr(M, "Lieferant", lief);
+  adr(M + CW + GAP, "Lieferadresse", li);
+  y -= bh + 14;
+
+  let yl = y;
+  rect(M, yl - 16, CW, 16, DARK);
+  txt("Übersicht", M + 8, yl - 11.5, 9, true, "1 1 1");
+  txtR("Anzahl", M + CW - 8, yl - 11.5, 9, true, "1 1 1");
+  yl -= 16;
+  line(M, yl, M + CW, yl, LINE, .6);
+  const zl = (a, b, tot) => {
+    const h = 16;
+    if (tot) rect(M, yl - h, CW, h, TOTBG);
+    txt(a, M + 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    txtR(String(b), M + CW - 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    yl -= h;
+    line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
+  };
+  zl("Warngilet", wgAnz() + " Stk.");
+  zl("Positionen", rows.length);
+  zl("Total", wgAnz() + " Stück", true);
+  if (muster && muster.w) { const ih = img(muster, M, yl - 8 - (CW * muster.h / muster.w), CW); yl -= 8 + ih; }
+
+  const xr = M + CW + GAP;
+  const hinw = best
+    ? ["Bitte liefern Sie die unten aufgeführten Artikel an die Lieferadresse.", (S.aus || ""), "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
+    : [(S.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), (S.aus || ""), "Bitte bestätigen Sie uns die Offerte."];
+  const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
+  const ah = 24 + hl.length * 10 + 8;
+  let yr = y;
+  rect(xr, yr - ah, CW, ah, GELB);
+  txt(best ? "Bestellung" : "Offerte", xr + 10, yr - 15, 9, true, RED);
+  hl.forEach((t, i) => txt(t, xr + 10, yr - 29 - i * 10, 7.8, false, RED));
+  yr -= ah;
+
+  y = Math.min(yl, yr) - 18;
+  if ((B.kon || "").trim()) { txt(B.kon, M, y - 8, 8.5, false, BLAU); line(M, y - 10.5, M + wid(B.kon, 8.5, false), y - 10.5, BLAU, .5); y -= 22; }
+
+  const THEAD = 15;
+  rect(M, y - 16, TW, 16, DARK);
+  txt("Positionen", M + 8, y - 11.5, 9, true, "1 1 1");
+  y -= 20;
+  const kopf = () => {
+    rect(M, y - THEAD, TW, THEAD, RED);
+    [["Pos.", 10], ["Anzahl", 70], ["Bezeichnung", 140]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    y -= THEAD;
+  };
+  kopf();
+  rows.forEach((r, i) => {
+    const zl2 = wrap(r.nm, 8.5, false, TW - 160), RH = Math.max(18, zl2.length * 11 + 7);
+    if (y - RH < M + 40) { newPage(); y = H - 60; kopf(); }
+    txt(String(i + 1), M + 12, y - 12, 8.5, false, GREY);
+    txt(String(r.n), M + 76, y - 12, 8.5, false, TXT);
+    zl2.forEach((t, j) => txt(t, M + 142, y - 12 - j * 11, 8.5, false, TXT));
+    y -= RH;
+    line(M, y, W - M, y, LINE, .5);
+  });
+  y -= 22;
+  txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
+  (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
+
+  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet") + " · " + new Date().toLocaleDateString("de-CH");
+  pages.forEach((pg, i) => { const sv = ops; ops = pg; txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY); ops = sv; });
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const kids = [];
+  pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  return new File([u], (best ? "Bestellung" : "Anfrage") + " Warngilet " + psaDat() + ".pdf", { type: "application/pdf" });
+}
+
 function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Gallus Hautle</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-hus").onclick = () => husView();
   document.getElementById("psa-inno").onclick = () => innoView();
+  document.getElementById("psa-haut").onclick = () => hautView();
   window.scrollTo(0, 0);
 }
 
@@ -3818,7 +4105,7 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "inno") return psaView();
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
   if (state.view === "ho") return husView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();

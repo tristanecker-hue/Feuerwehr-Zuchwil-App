@@ -847,4 +847,12 @@ html.dv .hopr { max-width: 620px; }
 .gkopf span:first-child { text-align: left; }
 html.dv #app:has(#g-sum) > * { max-width: 820px; }
 html.dv .grow { max-width: 620px; gap: 8px; }
+html.dv #app:has(#w-sum) > * { max-width: 820px; }
+html.dv .wopt { max-width: 620px; }
+html.dv #app:has(#w-sum) > .wmuster { max-width: 420px; }
 html.dv #app:has(#g-sum) > .gkopf, html.dv #app:has(#g-sum) > .glist { max-width: 620px; }
+
+.wopt { display: grid; grid-template-columns: 1fr 64px; gap: 10px; align-items: center; margin-bottom: 8px; }
+.wopt > span { font-size: .85rem; overflow-wrap: anywhere; }
+.wmuster { display: block; width: 100%; max-width: 420px; margin: 12px 0 4px; border-radius: 12px; cursor: zoom-in; }
+
