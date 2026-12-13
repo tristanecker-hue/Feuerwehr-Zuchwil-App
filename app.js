@@ -1,4 +1,4 @@
-const APP_VERSION = "1.312";
+const APP_VERSION = "1.313";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2577,7 +2577,7 @@ function wgBuild(ms) {
 function hautView() {
   state.mod = null; state.sub = null; state.view = "haut"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
-  app.innerHTML = `<section class="hero"><h1>Gallus Hautle</h1><p>Bestellungen bei der Gallus Hautle AG, Wittenbach.</p></section>
+  app.innerHTML = `<section class="hero"><h1>Hautle</h1><p>Bestellungen bei der Gallus Hautle AG, Wittenbach.</p></section>
     <div class="menu"><button class="mbtn main" id="haut-w">Bestellung Warngilet</button></div>`;
   document.getElementById("haut-w").onclick = () => wgView();
   window.scrollTo(0, 0);
@@ -2810,7 +2810,7 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Gallus Hautle</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-hus").onclick = () => husView();
   document.getElementById("psa-inno").onclick = () => innoView();
