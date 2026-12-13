@@ -1,4 +1,4 @@
-const APP_VERSION = "1.308";
+const APP_VERSION = "1.309";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2265,7 +2265,18 @@ const gZahl = x => { const n = parseInt(x, 10); return n > 0 ? n : 0; };
 const gMenge = (grad, v) => gZahl(((GSTATE.q || {})[grad] || {})[v]);
 const gVar = () => (GSEED && GSEED.var) || [["a", "Achselschlaufe"], ["g", "Klett gross"], ["k", "Klett klein"]];
 const gGrade = () => (GSEED && GSEED.grade) || [];
-const gZeilen = () => { const out = []; gGrade().forEach(grad => gVar().forEach(([v, nm]) => { const n = gMenge(grad, v); if (n) out.push({ grad, v, nm, n }); })); return out; };
+const gZeilen = () => { const out = []; gGrade().forEach((grad, gi) => gVar().forEach(([v, nm]) => { const n = gMenge(grad, v); if (n) out.push({ grad, v, nm, n, gi }); })); return out; };
+const gBild = (gi, v) => "grad/" + v + (gi + 1) + ".jpg";
+const GIMG = {};
+async function gImgGet(u) {
+  if (u in GIMG) return GIMG[u];
+  try {
+    const r = await fetch(u); if (!r.ok) return GIMG[u] = null;
+    const b = new Uint8Array(await r.arrayBuffer()); let t = "";
+    for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]);
+    return GIMG[u] = Object.assign({ d: t }, bsJpegSize(b));
+  } catch (e) { return GIMG[u] = null; }
+}
 const gTotal = () => gZeilen().reduce((a, r) => a + r.n, 0);
 const gPreis = v => { const e = ((GSTATE.preis || {})[v]); if (e != null && e !== "") return +e; const sp = ((GSEED || {}).preis || {})[v]; return +sp || 0; };
 const gMwst = () => (GSTATE.mwst != null && GSTATE.mwst !== "" ? +GSTATE.mwst / 100 : ((GSEED || {}).mwst || 0));
@@ -2291,7 +2302,7 @@ function gradView() {
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const S = GSEED || {}, VA = gVar(), GR = gGrade();
   const kopfz = `<div class="grow gkopf"><span>Grad</span>${VA.map(([v, nm]) => `<span>${esc(nm)}</span>`).join("")}</div>`;
-  const zeilen = GR.map(grad => `<div class="grow" data-g="${esc(grad)}"><span class="gname">${esc(grad)}</span>${VA.map(([v]) => `<input class="gq" data-v="${v}" inputmode="numeric" placeholder="0" aria-label="${esc(grad)} ${esc(v)}" value="${esc((((GSTATE.q || {})[grad] || {})[v]) || "")}">`).join("")}</div>`).join("");
+  const zeilen = GR.map((grad, gi) => `<div class="grow" data-g="${esc(grad)}" data-i="${gi}"><span class="gname"><img class="gth" src="${gBild(gi, (VA[0] || ["a"])[0])}" alt="" loading="lazy" onerror="this.remove()"><span>${esc(grad)}</span></span>${VA.map(([v]) => `<input class="gq" data-v="${v}" inputmode="numeric" placeholder="0" aria-label="${esc(grad)} ${esc(v)}" value="${esc((((GSTATE.q || {})[grad] || {})[v]) || "")}">`).join("")}</div>`).join("");
   app.innerHTML = `<section class="hero"><h1>Gradabzeichen</h1><p>${esc(S.art || "Gradabzeichen")}: Anzahl je Grad und Ausführung erfassen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(GSTATE.liw, "g-lief")}
     <div class="row lief"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(GSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
@@ -2316,7 +2327,13 @@ function gradView() {
   };
   sum();
   app.querySelectorAll(".grow[data-g]").forEach(row => {
-    const grad = row.dataset.g;
+    const grad = row.dataset.g, gi = +row.dataset.i;
+    const th = row.querySelector(".gth");
+    if (th) th.onclick = async () => {
+      const da = await Promise.all(VA.map(([v]) => gImgGet(gBild(gi, v))));
+      const ok = VA.map(([v, nm], j) => da[j] ? [gBild(gi, v), grad + " · " + nm] : null).filter(Boolean);
+      if (ok.length) lightbox(ok.map(x => x[0]), 0, ok.map(x => x[1]));
+    };
     row.querySelectorAll(".gq").forEach(el => el.oninput = () => {
       GSTATE.q = GSTATE.q || {}; GSTATE.q[grad] = GSTATE.q[grad] || {};
       GSTATE.q[grad][el.dataset.v] = el.value.replace(/[^\d]/g, "");
@@ -2462,22 +2479,27 @@ async function gPdf() {
   y = Math.min(yl, yr) - 18;
   if ((B.kon || "").trim()) { txt(B.kon, M, y - 8, 8.5, false, BLAU); line(M, y - 10.5, M + wid(B.kon, 8.5, false), y - 10.5, BLAU, .5); y -= 22; }
 
-  const RH = 15, THEAD = 15;
+  const bld = {};
+  await Promise.all(rows.map(async r => { const u = gBild(r.gi, r.v); bld[u] = await gImgGet(u); }));
+  const RH = rows.some(r => bld[gBild(r.gi, r.v)]) ? 44 : 15, THEAD = 15;
   rect(M, y - 16, TW, 16, DARK);
   txt("Positionen", M + 8, y - 11.5, 9, true, "1 1 1");
   y -= 20;
   const kopf = () => {
     rect(M, y - THEAD, TW, THEAD, RED);
-    [["Pos.", 10], ["Anzahl", 70], ["Grad", 150], ["Ausführung", 300]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    [["Pos.", 10], ["Anzahl", 70], ["Muster", 120], ["Grad", 170], ["Ausführung", 310]].forEach(([t, dx]) => txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
     y -= THEAD;
   };
   kopf();
   rows.forEach((r, i) => {
     if (y - RH < M + 40) { newPage(); y = H - 60; kopf(); }
-    txt(String(i + 1), M + 12, y - 10.5, 8.5, false, GREY);
-    txt(String(r.n), M + 76, y - 10.5, 8.5, false, TXT);
-    txt(r.grad, M + 152, y - 10.5, 8.5, false, TXT);
-    txt(r.nm, M + 302, y - 10.5, 8.5, false, TXT);
+    const ty = y - RH / 2 - 3;
+    txt(String(i + 1), M + 12, ty, 8.5, false, GREY);
+    txt(String(r.n), M + 76, ty, 8.5, false, TXT);
+    const im = bld[gBild(r.gi, r.v)];
+    if (im && im.w) { const ih = RH - 6, iw = ih * im.w / im.h; img(im, M + 122, y - RH + 3, iw); }
+    txt(r.grad, M + 172, ty, 8.5, false, TXT);
+    txt(r.nm, M + 312, ty, 8.5, false, TXT);
     y -= RH;
     line(M, y, W - M, y, LINE, .5);
   });
