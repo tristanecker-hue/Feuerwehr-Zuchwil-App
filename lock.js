@@ -1,8 +1,22 @@
 (function () {
   const app = document.getElementById("app"), top = document.querySelector(".top");
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const netErr = () => Object.assign(new Error("net"), { net: true });
+  async function hole() {
+    let r;
+    try { r = await fetch("data.enc"); } catch (e) { throw netErr(); }
+    if (!r || !r.ok) throw netErr();
+    let t = "";
+    try { t = (await r.text()).trim(); } catch (e) { throw netErr(); }
+    if (!t || t[0] === "<") throw netErr();
+    return t;
+  }
+  async function daten() {
+    try { return await hole(); }
+    catch (e) { await new Promise(r => setTimeout(r, 1200)); return await hole(); }
+  }
   async function decrypt(code) {
-    const raw = b64((await (await fetch("data.enc", { cache: "no-cache" })).text()).trim());
+    const raw = b64(await daten());
     const salt = raw.slice(0, 16), iv = raw.slice(16, 28), ct = raw.slice(28);
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
@@ -10,7 +24,7 @@
   }
   function run(code) {
     const s = document.createElement("script"); s.text = code; document.head.appendChild(s);
-    const y = document.createElement("script"); y.src = "sync.js?v=1.313"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.313"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.313"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.313"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
+    const y = document.createElement("script"); y.src = "sync.js?v=1.314"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.314"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.314"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.314"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
   }
   async function tryCode(code, remember) {
     const plain = await decrypt(code);
@@ -34,10 +48,14 @@
     f.addEventListener("submit", async e => {
       e.preventDefault(); m.textContent = "Prüfe …";
       try { await tryCode(document.getElementById("lc").value.trim(), document.getElementById("lr").checked); }
-      catch (err) { m.textContent = "PIN falsch."; }
+      catch (err) { m.textContent = err && err.net ? "Keine Verbindung. Die App konnte die Daten nicht laden \u2013 bitte nochmals versuchen." : "PIN falsch."; }
     });
   }
   let saved = null; try { saved = localStorage.getItem("fwz-code"); } catch (e) {}
-  if (saved) tryCode(saved, false).catch(() => { try { localStorage.removeItem("fwz-code"); } catch (e) {} form("PIN ungültig. Bitte neu eingeben."); });
+  if (saved) tryCode(saved, false).catch(err => {
+    if (err && err.net) { form("Keine Verbindung. Die App konnte die Daten nicht laden \u2013 bitte nochmals versuchen."); document.getElementById("lc").value = saved; return; }
+    try { localStorage.removeItem("fwz-code"); } catch (e) {}
+    form("PIN ungültig. Bitte neu eingeben.");
+  });
   else form("");
 })();
