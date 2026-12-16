@@ -654,6 +654,9 @@ html.dv .adlf{align-content:start}html.dv .adlf+.foot{max-width:none}
 .wform input, .wform select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font: inherit; min-height: 48px; width: 100%; }
 .btn.wdel { color: var(--bad); }
 .wgrp h3 + .wrow { border-top: 0; }
+.wbtns { flex: none; align-self: center; display: flex; gap: 6px; }
+.wedit { padding: 6px 9px; }
+.wedit.wmove { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wrow input { width: 24px; height: 24px; margin: 2px 0 0; accent-color: var(--red); flex: none; }
 .wrow label > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wrow b { font-weight: 600; overflow-wrap: anywhere; }

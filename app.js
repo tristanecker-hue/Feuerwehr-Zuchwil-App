@@ -1,4 +1,4 @@
-const APP_VERSION = "1.316";
+const APP_VERSION = "1.317";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1587,8 +1587,8 @@ function fzView(kind) {
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const now = new Date().getFullYear(), items = wartItems();
   const tiles = ls => ls.map(n => {
-    const w = items.filter(x => x.grp === n), ys = [...new Set(w.flatMap(x => x.years))].filter(v => v >= now).sort((a, b) => a - b);
-    const offen = w.filter(x => x.years.includes(now) && !wartDone(x, now)).length;
+    const w = items.filter(x => x.grp === n), ys = wartJahre(w).filter(v => v >= now).sort((a, b) => a - b);
+    const offen = w.filter(x => wartIn(x, now) && !wartDone(x, now)).length;
     const d = fzData(n);
     const meta = [d.typ, d.kz, w.length ? w.length + (w.length === 1 ? " Wartung" : " Wartungen") : "keine Wartung", ys.length ? "nächste " + ys[0] : ""].filter(Boolean).join(" · ");
     const pic = d.img ? (d.img.slice(0, 4) === "ref:" ? `<img data-ref="${esc(d.img)}" alt="">` : `<img src="${d.img}" alt="">`) : (K === "Material" ? fzIcon(n, K) : `<span class="fzini">${esc(n.trim().charAt(0).toUpperCase())}</span>`);
@@ -1620,7 +1620,7 @@ function fzDetail(name) {
     ${stamm || rest ? `<section class="wgrp"><h3>Stammdaten</h3>${stamm ? `<div class="fzbox">${stamm}</div>` : ""}${rest ? `<details class="wyear fzmore"><summary><span>Weitere Angaben</span><b>${have.length - (stamm ? stamm.split("fzr").length - 1 : 0)} Felder</b></summary><div class="fzbox">${rest}</div></details>` : ""}</section>` : ""}
     <div class="row spick"><button class="btn primary" id="fze">Stammdaten bearbeiten</button>${name === "Autodrehleiter" ? '<button class="btn" id="fzadl">Masse Drehleiter</button>' : ""}<button class="btn" id="fzw">Wartung erfassen</button></div>`;
   const yearHtml = ys.map(y => {
-    const rows = w.filter(x => x.years.includes(y)); if (!rows.length) return "";
+    const rows = w.filter(x => wartIn(x, y)); if (!rows.length) return "";
     const offen = rows.filter(x => !wartDone(x, y)).length;
     return `<details class="wgrp wyear" data-y="${y}"${y <= now ? " open" : ""}><summary><span>${y}${y < now ? " · Vorjahr" : y === now ? " · laufendes Jahr" : ""}</span><b>${offen ? offen + " offen" : "erledigt"}</b></summary>` + rows.map(x => wartRow(x, y)).join("") + "</details>";
   }).join("");
@@ -1656,9 +1656,10 @@ function fzDetail(name) {
   document.getElementById("fzw").onclick = () => { state.wy = now; wartForm(null, { kind: K, grp: name }); };
   app.querySelectorAll(".wrow input").forEach(i => i.onchange = () => {
     const y = +i.closest("[data-y]").dataset.y, det = i.closest("[data-y]");
-    wartToggle(i, y, () => { const rows = w.filter(x => x.years.includes(y)), off = rows.filter(x => !wartDone(x, y)).length, b = det.querySelector("summary b"); if (b) b.textContent = off ? off + " offen" : "erledigt"; });
+    wartToggle(i, y, () => { const rows = w.filter(x => wartIn(x, y)), off = rows.filter(x => !wartDone(x, y)).length, b = det.querySelector("summary b"); if (b) b.textContent = off ? off + " offen" : "erledigt"; });
   });
   app.querySelectorAll(".wedit[data-e]").forEach(b => b.onclick = () => { state.wy = now; wartForm(b.dataset.e); });
+  wartMoveBind(() => fzDetail(name));
 }
 function fzLogAdd(name, id) {
   state.view = "fzl"; state.fzn = name; backBtn.hidden = false;
@@ -3804,7 +3805,7 @@ const WART_D = [
 ];
 const WDONE = {"leiternpr-fung-sichtpr-fung-durch-materialwart|2026": 1, "entkalkungsanlage-entkalkungsanlage|2026": 1, "alro-maskenwaschanlage-alro-maskenwaschanlage|2026": 1, "elektroger-te-pr-fung-durch-gemeinde-zuchwil|2026": 1, "tankl-schfahrzeug-service-aufbau|2026": 1, "tankl-schfahrzeug-pumpenservice|2026": 1, "spannsetpr-fung-spannsetpr-fung|2026": 1, "eigen-mvpiieso|2026": 1, "r-stfahrzeug-kranservice-klein|2026": 1, "vorausfahrzeug-sina-pr-fung|2026": 1, "stapler-sicherheits-check|2026": 1, "stapler-service|2026": 1, "modulfahrzeug-service-fahrzeug|2026": 1};
 const WART = WART_D.map(r => ({ id: r[0], kind: r[1], grp: r[2], task: r[3], years: r[4] || [], iv: r[5] || 0, cost: r[6], note: r[7] || "", loc: r[8] || "" }));
-let WSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-wart") || "null"); if (o && o.done) return { done: o.done, custom: o.custom || {}, t: o.t || 0 }; } catch (e) {} return { done: {}, custom: {}, t: 0 }; })();
+let WSTATE = (() => { try { const o = JSON.parse(localStorage.getItem("fwz-wart") || "null"); if (o && o.done) return { done: o.done, custom: o.custom || {}, move: o.move || {}, t: o.t || 0 }; } catch (e) {} return { done: {}, custom: {}, move: {}, t: 0 }; })();
 let wartT = 0;
 function wartSave() {
   WSTATE.t = Date.now();
@@ -3814,7 +3815,7 @@ function wartSave() {
 }
 async function wartPull() {
   if (!FWZ.user || !FWZ.getDoc) return false;
-  try { const o = await FWZ.getDoc("wartung"); if (o && o.done && (o.t || 0) > (WSTATE.t || 0)) { WSTATE = { done: o.done, custom: o.custom || {}, t: o.t || 0 }; try { localStorage.setItem("fwz-wart", JSON.stringify(WSTATE)); } catch (e) {} return true; } } catch (e) {}
+  try { const o = await FWZ.getDoc("wartung"); if (o && o.done && (o.t || 0) > (WSTATE.t || 0)) { WSTATE = { done: o.done, custom: o.custom || {}, move: o.move || {}, t: o.t || 0 }; try { localStorage.setItem("fwz-wart", JSON.stringify(WSTATE)); } catch (e) {} return true; } } catch (e) {}
   return false;
 }
 function wartItems() {
@@ -3823,6 +3824,22 @@ function wartItems() {
   Object.keys(cu).forEach(k => { if (WART.some(b => b.id === k)) return; const c = cu[k]; if (c && !c.del && c.it) out.push(c.it); });
   return out;
 }
+const wartMoved = (w, y) => !!(WSTATE.move || {})[w.id + "|" + y];
+/* Eine verschobene Wartung verschwindet im alten Jahr und taucht im nächsten wieder auf */
+function wartIn(w, y) {
+  if (wartMoved(w, y)) return false;
+  if (w.years.includes(y)) return true;
+  let v = y - 1, g = 0;
+  while (g++ < 25 && wartMoved(w, v)) { if (w.years.includes(v)) return true; v--; }
+  return false;
+}
+function wartVon(w, y) {
+  if (w.years.includes(y) || !wartIn(w, y)) return 0;
+  let v = y - 1, g = 0;
+  while (g++ < 25 && wartMoved(w, v) && !w.years.includes(v)) v--;
+  return v;
+}
+const wartJahre = ws => { const out = new Set(); ws.forEach(w => w.years.forEach(y => { let v = y, g = 0; while (g++ < 25 && wartMoved(w, v)) v++; out.add(v); })); return [...out]; };
 const wartDone = (w, y) => { const k = w.id + "|" + y, v = WSTATE.done[k]; return v === undefined ? (!!WDONE[k] || y < new Date().getFullYear()) : !!v; };
 const chf = n => "CHF " + Math.round(n).toLocaleString("de-CH");
 const wartIv = w => w.iv === 1 ? "jährlich" : w.iv ? "alle " + w.iv + " Jahre" : "einmalig";
@@ -3835,9 +3852,29 @@ function wartToggle(i, y, after) {
   i.closest(".wrow").classList.toggle("done", i.checked);
   if (after) after();
 }
+function wartMoveBind(neu) {
+  app.querySelectorAll(".wmove").forEach(b => b.onclick = () => {
+    const id = b.dataset.mb, y0 = +b.dataset.my, zur = b.dataset.mu;
+    const w = wartItems().find(x => x.id === id), nm = w ? w.task : "Wartung";
+    if (zur) {
+      if (!confirm("«" + nm + "» wieder in " + y0 + " anzeigen?")) return;
+      if (WSTATE.move) delete WSTATE.move[id + "|" + y0];
+    } else {
+      if (!confirm("«" + nm + "» auf " + (y0 + 1) + " verschieben?\n\nSie verschwindet aus " + y0 + " und wird erst " + (y0 + 1) + " wieder angezeigt.")) return;
+      WSTATE.move = WSTATE.move || {};
+      WSTATE.move[id + "|" + y0] = 1;
+    }
+    wartSave();
+    neu();
+  });
+}
 function wartRow(w, y) {
-  const d = wartDone(w, y), late = !d && y < new Date().getFullYear(), m = wartMeta(w);
-  return `<div class="wrow${d ? " done" : ""}"><label><input type="checkbox" data-w="${esc(w.id)}"${d ? " checked" : ""}><span><b>${esc(w.task)}</b>${m ? `<em>${esc(m)}</em>` : ""}${late ? '<i>überfällig</i>' : ""}</span></label><button class="wedit" data-e="${esc(w.id)}" aria-label="Wartung bearbeiten">Ändern</button></div>`;
+  const d = wartDone(w, y), late = !d && y < new Date().getFullYear(), von = wartVon(w, y);
+  const m = [wartMeta(w), von ? "verschoben aus " + von : ""].filter(Boolean).join(" · ");
+  const mv = d ? ""
+    : von ? `<button class="wedit wmove" data-mb="${esc(w.id)}" data-my="${von}" data-mu="1" aria-label="Verschiebung zurücknehmen" title="Wieder in ${von} anzeigen">&#8592; ${von}</button>`
+          : `<button class="wedit wmove" data-mb="${esc(w.id)}" data-my="${y}" aria-label="Verschoben auf nächstes Jahr" title="Verschoben auf nächstes Jahr">&#8594; ${y + 1}</button>`;
+  return `<div class="wrow${d ? " done" : ""}"><label><input type="checkbox" data-w="${esc(w.id)}"${d ? " checked" : ""}><span><b>${esc(w.task)}</b>${m ? `<em>${esc(m)}</em>` : ""}${late ? '<i>überfällig</i>' : ""}</span></label><span class="wbtns">${mv}<button class="wedit" data-e="${esc(w.id)}" aria-label="Wartung bearbeiten">Ändern</button></span></div>`;
 }
 function wartPdf(y) {
   const W = 595, H = 842, M = 46, TW = W - 2 * M, RED = "0.784 0.086 0.114", DARK = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49", LITE = "0.94 0.93 0.92";
@@ -3862,7 +3899,7 @@ function wartPdf(y) {
     yy = H - 62;
   };
   newPage();
-  const list = wartAct().filter(w => w.years.includes(y)), open = list.filter(w => !wartDone(w, y));
+  const list = wartAct().filter(w => wartIn(w, y)), open = list.filter(w => !wartDone(w, y));
   const sum = open.reduce((a, w) => a + (w.cost || 0), 0);
   txt("Wartungsarbeiten " + y, M, yy - 16, 21, true, DARK); yy -= 24;
   txt(list.length - open.length + " von " + list.length + " erledigt" + (sum ? "   ·   offene Kosten " + chf(sum) : ""), M, yy - 10, 10, false, GREY); yy -= 22;
@@ -3923,9 +3960,9 @@ function wartView(year) {
   state.mod = null; state.sub = null; state.view = "wart"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const now = new Date().getFullYear(), items = wartAct();
-  const ys = [...new Set(items.flatMap(w => w.years))].sort((a, b) => a - b).filter(v => v >= now - 2 && v <= now + 8);
+  const ys = wartJahre(items).sort((a, b) => a - b).filter(v => v >= now - 2 && v <= now + 8);
   const y = year || state.wy || (ys.includes(now) ? now : ys[0] || now); state.wy = y;
-  const list = items.filter(w => w.years.includes(y)), open = list.filter(w => !wartDone(w, y));
+  const list = items.filter(w => wartIn(w, y)), open = list.filter(w => !wartDone(w, y));
   const sumAll = list.reduce((a, w) => a + (w.cost || 0), 0), sumOpen = open.reduce((a, w) => a + (w.cost || 0), 0);
   const stat = (l, o) => `${l.length - o.length} von ${l.length} erledigt${o.reduce((a, w) => a + (w.cost || 0), 0) ? " · offene Kosten " + chf(o.reduce((a, w) => a + (w.cost || 0), 0)) : ""}${sumAll ? " · Kosten total " + chf(sumAll) : ""}`;
   let h = `<section class="hero"><h1>Wartungsarbeiten</h1><p>Jahresübersicht über alle Fahrzeuge und Geräte: was fällig ist, was erledigt ist, mit Kosten und PDF. Jahre vor ${now} gelten als erledigt.</p></section>
@@ -3944,10 +3981,11 @@ function wartView(year) {
   app.innerHTML = h; window.scrollTo(0, 0);
   app.querySelectorAll(".wyr button").forEach(b => b.onclick = () => wartView(+b.dataset.y));
   app.querySelectorAll(".wrow input").forEach(i => i.onchange = () => wartToggle(i, y, () => {
-    const l2 = wartAct().filter(w => w.years.includes(y)), o2 = l2.filter(w => !wartDone(w, y));
+    const l2 = wartAct().filter(w => wartIn(w, y)), o2 = l2.filter(w => !wartDone(w, y));
     const sm = document.getElementById("wsum"); if (sm) sm.textContent = stat(l2, o2);
   }));
-  app.querySelectorAll(".wedit").forEach(b => b.onclick = () => wartForm(b.dataset.e));
+  app.querySelectorAll(".wedit[data-e]").forEach(b => b.onclick = () => wartForm(b.dataset.e));
+  wartMoveBind(() => wartView(state.wy));
   app.querySelectorAll(".wadd2").forEach(b => b.onclick = () => wartForm(null, { kind: b.dataset.k, grp: b.dataset.g }));
   const wa = document.getElementById("wadd"); if (wa) wa.onclick = () => wartForm(null);
   const msg = document.getElementById("spmsg");
