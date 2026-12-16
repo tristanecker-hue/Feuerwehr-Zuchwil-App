@@ -1,4 +1,4 @@
-const APP_VERSION = "1.315";
+const APP_VERSION = "1.316";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1298,13 +1298,173 @@ function logView() {
   state.mod = null; state.sub = null; state.view = "log"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Logistik</h1><p>Fahrzeuge, Geräte, Wartungen und Notizen.</p></section>
-    <div class="menu"><button class="mbtn main" id="l-fz">Fahrzeuge</button><button class="mbtn main" id="l-ger">Geräte</button><button class="mbtn main" id="l-ns">Persönliche Ausrüstung (PSA)</button></div>
+    <div class="menu"><button class="mbtn main" id="l-fz">Fahrzeuge</button><button class="mbtn main" id="l-ger">Geräte</button><button class="mbtn main" id="l-ns">Persönliche Ausrüstung (PSA)</button><button class="mbtn main" id="l-voll">Growa Vollmacht</button></div>
     <p class="foot">Wartungen hakst du direkt beim Fahrzeug oder Gerät ab. <button class="linkbtn" id="l-wart">Jahresübersicht aller Wartungen öffnen</button></p>`;
   document.getElementById("l-fz").onclick = () => fzView("Fahrzeuge");
   document.getElementById("l-ger").onclick = () => fzView("Material");
   document.getElementById("l-ns").onclick = () => psaView();
+  document.getElementById("l-voll").onclick = () => vollView();
   document.getElementById("l-wart").onclick = () => { state.wy = 0; wartView(); };
   window.scrollTo(0, 0);
+}
+
+/* ---------- Logistik: Growa Vollmacht ---------- */
+let VSEED = null, VFILE = null, vT = 0, vBT = 0;
+let VSTATE = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-voll") || "null"); if (x && typeof x === "object") return x; } catch (e) {} return { n: "", d: "", t: 0 }; })();
+function vSave() {
+  VSTATE.t = Date.now();
+  try { localStorage.setItem("fwz-voll", JSON.stringify(VSTATE)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(vT); vT = setTimeout(() => { FWZ.setDoc("growa_vollmacht", VSTATE).catch(() => {}); }, 900);
+}
+async function vPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const x = await FWZ.getDoc("growa_vollmacht"); if (x && (x.t || 0) > (VSTATE.t || 0)) { VSTATE = x; try { localStorage.setItem("fwz-voll", JSON.stringify(x)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+async function vSeed() {
+  if (VSEED) return VSEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("vollmacht.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    VSEED = JSON.parse(new TextDecoder().decode(pt));
+    if (!VSTATE.n && VSEED.name) VSTATE.n = VSEED.name;
+    return VSEED;
+  } catch (e) { return null; }
+}
+const vName = () => (VSTATE.n || "").trim() || ((VSEED || {}).name || "");
+const vDatum = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(VSTATE.d || ""); return m ? m[3] + "." + m[2] + "." + m[1] : (VSTATE.d || "").trim(); };
+const vBereit = () => !!(vName() && vDatum());
+function vBuild(ms) {
+  clearTimeout(vBT);
+  vBT = setTimeout(() => { if (!vBereit()) { VFILE = null; return; } vPdf().then(f => { VFILE = f; }).catch(() => { VFILE = null; }); }, ms == null ? 400 : ms);
+}
+
+function vollView() {
+  state.mod = null; state.sub = null; state.view = "voll"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Growa Vollmacht</h1><p>Name und Einkaufsdatum eintragen, das PDF sieht aus wie das unterschriebene Original.</p></section>
+    <div class="wform">
+      <label class="wf"><span>Name</span><input id="v-n" value="${esc(VSTATE.n || "")}" placeholder="Vorname Nachname"></label>
+      <label class="wf"><span>Einkaufsdatum</span><input id="v-d" type="date" value="${esc(VSTATE.d || "")}"></label>
+    </div>
+    <div class="note" id="v-sum"></div>
+    <div class="row"><button class="btn primary" id="v-pdf">PDF öffnen</button><button class="btn" id="v-share">Teilen</button></div>
+    <div class="row"><button class="btn" id="v-print">Drucken</button><button class="btn ghost" id="v-clr">Zurücksetzen</button></div>
+    <div class="note" id="v-msg" hidden></div>`;
+  const msg = document.getElementById("v-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const sum = () => { document.getElementById("v-sum").innerHTML = vBereit() ? `Vollmacht für <b>${esc(vName())}</b> · Einkaufsdatum <b>${esc(vDatum())}</b>` : "Trage Name und Einkaufsdatum ein."; };
+  sum();
+  const nf = document.getElementById("v-n"), df = document.getElementById("v-d");
+  nf.oninput = () => { VSTATE.n = nf.value; sum(); vSave(); vBuild(); };
+  df.oninput = () => { VSTATE.d = df.value; sum(); vSave(); vBuild(); };
+  document.getElementById("v-clr").onclick = () => { VSTATE.d = ""; vSave(); vBuild(0); vollView(); };
+  const ok = () => { if (!vBereit()) { say("Trage zuerst Name und Einkaufsdatum ein."); return false; } if (!VFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); vBuild(0); return false; } return true; };
+  document.getElementById("v-pdf").onclick = () => {
+    if (!ok()) return;
+    const u = URL.createObjectURL(VFILE), w = window.open(u, "_blank");
+    if (!w) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
+  };
+  document.getElementById("v-share").onclick = () => {
+    if (!ok()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [VFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
+    navigator.share({ files: [VFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich."); });
+  };
+  document.getElementById("v-print").onclick = () => {
+    if (!ok()) return;
+    const u = URL.createObjectURL(VFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
+  };
+  vBuild(0);
+  vPull().then(k => { if (k && state.view === "voll") vollView(); });
+  if (!VSEED) vSeed().then(() => { if (state.view === "voll") vollView(); });
+  window.scrollTo(0, 0);
+}
+
+async function vPdf() {
+  const S = (await vSeed()) || VSEED || {};
+  const IM = await bsImgs();
+  let sig = null;
+  if (S.sig) {
+    try {
+      const bin = atob(S.sig), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      sig = Object.assign({ d: bin }, bsJpegSize(u8));
+    } catch (e) { sig = null; }
+  }
+  const W = 595.3, H = 841.9, L = 70.85, R = 524.45, TW = R - L;
+  const TXT = "0 0 0";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const ops = [];
+  const txt = (t, x, y, size, bold, col) => { if (!String(t).length) return; ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${esc2(fix(t))}) Tj ET`); };
+  const txtC = (t, xc, y, size, bold) => txt(t, xc - wid(t, size, bold) / 2, y, size, bold);
+  const txtR = (t, xr, y, size, bold) => txt(t, xr - wid(t, size, bold), y, size, bold);
+  const used = [];
+  const img = (im, x, y, w) => { if (!im || !im.w) return; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${n + 1} Do Q`); };
+  /* Zeilenumbruch über gemischte Abschnitte (normal / fett), wie im Word-Original */
+  const runsZeilen = (runs, size, breite) => {
+    const tk = []; let luecke = false;
+    runs.forEach(([t, b]) => {
+      const teile = fix(t).split(" ");
+      teile.forEach((w, i) => {
+        if (i > 0) luecke = true;
+        if (!w) return;
+        tk.push({ t: w, b, sp: luecke && tk.length > 0 });
+        luecke = false;
+      });
+    });
+    const zeilen = [[]]; let x = 0;
+    tk.forEach(e => {
+      const sw = e.sp ? wid(" ", size, e.b) : 0, w = wid(e.t, size, e.b), akt = zeilen[zeilen.length - 1];
+      if (x + sw + w > breite && akt.length) { zeilen.push([{ t: e.t, b: e.b, sp: false }]); x = w; }
+      else { akt.push({ t: e.t, b: e.b, sp: e.sp && x > 0 }); x += sw + w; }
+    });
+    return zeilen;
+  };
+  const zeichneZeilen = (zeilen, x0, y, size, step) => {
+    zeilen.forEach((z, i) => {
+      let cx = x0;
+      z.forEach(e => { if (e.sp) cx += wid(" ", size, e.b); txt(e.t, cx, y - i * step, size, e.b); cx += wid(e.t, size, e.b); });
+    });
+  };
+
+  img(IM.logo, L, H - 35.4 - 44.4, 144.7);
+  txtC(S.titel || "Vollmacht", (L + R) / 2, 662.9, 20, true);
+  const zeilen = runsZeilen([[S.t1 || "", false], [vName(), true], [S.t2 || "", false]], 12, TW);
+  zeichneZeilen(zeilen, L, 579.1, 12, 15.4);
+  txt(S.dl || "Einkaufsdatum: ", L, 493.1, 12, false);
+  txt(vDatum(), L + wid(S.dl || "Einkaufsdatum: ", 12, false), 493.1, 12, true);
+  if (sig) img(sig, 370.1, 140.3, 154.3);
+  txt(S.gruss || "Freundliche Grüsse", 389.45, 233.4, 12, false);
+  txt(S.unt || "", 389.45, 162.4, 12, false);
+  txt(S.f1 || "", L, 64.6, 10, true);
+  txt(S.f2 || "", L, 52.2, 8, false);
+  txtR(S.pg || "1/1", 544.6, 33.8, 8, false);
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const st = ops.join("\n"), ci = objs.length + 1, pi = objs.length;
+  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
+  objs[2] = `<< /Type /Pages /Kids [${pi} 0 R] /Count 1 >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  return new File([u], "Vollmacht Growa " + (vDatum() || psaDat()).replace(/\./g, "-") + ".pdf", { type: "application/pdf" });
 }
 
 /* ---------- Logistik: Fahrzeuge (Stammdaten und Wartungen je Fahrzeug) ---------- */
@@ -4101,7 +4261,7 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
   if (state.view === "ho") return husView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
