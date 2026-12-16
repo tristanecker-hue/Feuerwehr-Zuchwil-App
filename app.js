@@ -1,4 +1,4 @@
-const APP_VERSION = "1.318";
+const APP_VERSION = "1.319";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1304,8 +1304,34 @@ function logView() {
   document.getElementById("l-ger").onclick = () => fzView("Material");
   document.getElementById("l-ns").onclick = () => psaView();
   document.getElementById("l-voll").onclick = () => vollView();
+  ciSeed(); bsImgs().catch(() => {});
   document.getElementById("l-wart").onclick = () => { state.wy = 0; wartView(); };
   window.scrollTo(0, 0);
+}
+
+/* ---------- Logistik: Corporate Identity für alle PDF (Briefvorlage Feuerwehr Zuchwil) ---------- */
+const CI_L = 70.85, CI_R = 538.6, CI_LOGO_Y = 747, CI_LOGO_W = 144.7, CI_TITEL_Y = 717;
+const CI_F1 = "Feuerwehr Zuchwil | Bereich Logistik";
+let CISEED = null, CILOGO = null;
+async function ciSeed() {
+  if (CISEED) return CISEED;
+  if (!window.FWZ_CODE) return null;
+  try {
+    const r = await fetch("ci.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    return CISEED = JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) { return null; }
+}
+/* Fusszeile der Briefvorlage: fetter Bereich, Adresszeile, Seitenzahl rechts */
+function ciFuss(txt, wid, seite, total) {
+  const S = CISEED || {};
+  txt(S.f1 || CI_F1, CI_L, 44.8, 10, true, "0 0 0");
+  if (S.f2) txt(S.f2, CI_L, 32.8, 8, false, "0 0 0");
+  const pg = seite + "/" + total;
+  txt(pg, CI_R - wid(pg, 8, false), 32.8, 8, false, "0 0 0");
 }
 
 /* ---------- Logistik: Growa Vollmacht ---------- */
@@ -1389,6 +1415,7 @@ function vollView() {
 
 async function vPdf() {
   const S = (await vSeed()) || VSEED || {};
+  await ciSeed();
   const IM = await bsImgs();
   let sig = null;
   if (S.sig) {
@@ -1446,11 +1473,9 @@ async function vPdf() {
   if (sig) img(sig, 370.1, 140.3, 154.3);
   txt(S.gruss || "Freundliche Grüsse", 389.45, 233.4, 12, false);
   txt(S.unt || "", 389.45, 162.4, 12, false);
-  txt(S.f1 || "", L, 64.6, 10, true);
-  txt(S.f2 || "", L, 52.2, 8, false);
-  txtR(S.pg || "1/1", 544.6, 33.8, 8, false);
+  ciFuss((t, x, y2, size, bold) => txt(t, x, y2, size, bold), wid, 1, 1);
 
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
   const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
@@ -2262,12 +2287,13 @@ function hoBuild(ms) {
 }
 
 async function hoPdf() {
+  await ciSeed();
   const S = (await hoSeed()) || HSEED || {};
   await bsSeedLoad();
   const B = BSEED || {};
   const IM = await bsImgs();
   const best = (HSTATE.k || "best") === "best";
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, GAP = 16, CW = (TW - GAP) / 2;
   const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
   const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
@@ -2289,13 +2315,14 @@ async function hoPdf() {
   const rows = hoRows(), n = hoTotal();
   const titel = (best ? "Bestellung " : "Anfrage ") + (S.art || HART[HK].name);
   const zwei = (S.sp || 2) === 2;
-  img(IM.logo, W - M - 100, H - 70, 100);
-  const tl = wrap(titel, 16, true, TW - 118);
-  let y = H - 68;
+  img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
+  const tl = wrap(titel, 16, true, TW);
+  let y = CI_TITEL_Y;
   tl.forEach((t, i2) => { txt(t, M, y - i2 * 18, 16, true, RED); });
   y -= (tl.length - 1) * 18 + 20;
-  txt("Farbe " + (S.far || "–") + (S.aus ? "   ·   " + S.aus : ""), M, y, 9, false, GREY);
-  y -= 16;
+  const ul = wrap("Farbe " + (S.far || "–") + (S.aus ? "   ·   " + S.aus : ""), 9, false, TW);
+  ul.forEach((t, i4) => txt(t, M, y - i4 * 11, 9, false, GREY));
+  y -= (ul.length - 1) * 11 + 16;
   rect(M, y, TW, 4.5, RED);
   y -= 22;
 
@@ -2369,14 +2396,9 @@ async function hoPdf() {
   txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
   (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
 
-  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || HART[HK].name) + " · " + new Date().toLocaleDateString("de-CH");
-  pages.forEach((pg, i2) => {
-    const sv = ops; ops = pg;
-    txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i2 + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY);
-    ops = sv;
-  });
+  pages.forEach((pg, i3) => { const sv = ops; ops = pg; ciFuss(txt, wid, i3 + 1, pages.length); ops = sv; });
 
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
   const xo = imRef.length ? " /XObject << " + imRef.map((r, i2) => `/Im${i2 + 1} ${r} 0 R`).join(" ") + " >>" : "";
@@ -2564,11 +2586,12 @@ function gradView() {
 }
 
 async function gPdf() {
+  await ciSeed();
   const S = (await gSeed()) || GSEED || {};
   await bsSeedLoad();
   const B = BSEED || {}, IM = await bsImgs();
   const best = (GSTATE.k || "best") === "best";
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, GAP = 16, CW = (TW - GAP) / 2;
   const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
   const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
@@ -2588,9 +2611,9 @@ async function gPdf() {
   newPage();
 
   const rows = gZeilen();
-  img(IM.logo, W - M - 100, H - 70, 100);
-  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen"), 16, true, TW - 118);
-  let y = H - 68;
+  img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen"), 16, true, TW);
+  let y = CI_TITEL_Y;
   tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
   y -= (tl.length - 1) * 18 + 20;
   txt("Artikel " + (S.artNr || "") + "   ·   " + new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
@@ -2666,10 +2689,9 @@ async function gPdf() {
   txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
   (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
 
-  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen") + " · " + new Date().toLocaleDateString("de-CH");
-  pages.forEach((pg, i) => { const sv = ops; ops = pg; txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY); ops = sv; });
+  pages.forEach((pg, i3) => { const sv = ops; ops = pg; ciFuss(txt, wid, i3 + 1, pages.length); ops = sv; });
 
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
   const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
@@ -2847,12 +2869,13 @@ function wgView() {
 }
 
 async function wgPdf() {
+  await ciSeed();
   const S = (await wgSeed()) || WGSEED || {};
   await bsSeedLoad();
   const B = BSEED || {}, IM = await bsImgs();
   const muster = S.bild ? await gImgGet(S.bild) : null;
   const best = (WGSTATE.k || "best") === "best";
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, GAP = 16, CW = (TW - GAP) / 2;
   const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
   const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
@@ -2872,9 +2895,9 @@ async function wgPdf() {
   newPage();
 
   const rows = wgZeilen();
-  img(IM.logo, W - M - 100, H - 70, 100);
-  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet"), 16, true, TW - 118);
-  let y = H - 68;
+  img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet"), 16, true, TW);
+  let y = CI_TITEL_Y;
   tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
   y -= (tl.length - 1) * 18 + 20;
   txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
@@ -2947,10 +2970,9 @@ async function wgPdf() {
   txt(S.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
   (S.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
 
-  const fuss = "Feuerwehr Zuchwil · " + (best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet") + " · " + new Date().toLocaleDateString("de-CH");
-  pages.forEach((pg, i) => { const sv = ops; ops = pg; txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY); ops = sv; });
+  pages.forEach((pg, i3) => { const sv = ops; ops = pg; ciFuss(txt, wid, i3 + 1, pages.length); ops = sv; });
 
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
   const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
@@ -3206,13 +3228,15 @@ async function bsImgs() {
   if (BSIMG) return BSIMG;
   const get = async u => { const r = await fetch(u); if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); let t = ""; for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return Object.assign({ d: t }, bsJpegSize(b)); };
   const [logo, m20, m25] = await Promise.all([get("logo.jpg"), get("psa-m20.jpg"), get("psa-m25.jpg")]);
+  CILOGO = logo;
   return BSIMG = { logo, m20, m25 };
 }
 
 /* PDF im Layout der Excel-Vorlage */
 async function bsPdf() {
+  await ciSeed();
   const IM = await bsImgs();
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, GAP = 16, CW = (TW - GAP) / 2;
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, GAP = 16, CW = (TW - GAP) / 2;
   const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
   const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
   const cv = document.createElement("canvas").getContext("2d");
@@ -3236,10 +3260,10 @@ async function bsPdf() {
 
   newPage();
   /* Kopf: Titel links, Logo rechts */
-  const lh = img(IM.logo, W - M - 118, H - 56 - 36, 118);
-  txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, H - 72, 17, true, RED);
-  txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2, M, H - 90, 9.5, false, GREY);
-  let y = H - 104 - (lh > 36 ? lh - 36 : 0);
+  img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
+  txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, CI_TITEL_Y, 17, true, RED);
+  txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2, M, CI_TITEL_Y - 18, 9.5, false, GREY);
+  let y = CI_TITEL_Y - 32;
   rect(M, y, TW, 4.5, RED);
   y -= 22;
 
@@ -3335,15 +3359,10 @@ async function bsPdf() {
   } while (v1 < rows1.length || v2 < rows2.length);
 
   /* Fusszeile */
-  const fuss = "Feuerwehr Zuchwil · Bestellung Namensschilder · " + bsDate();
-  pages.forEach((pg, i) => {
-    const sv = ops; ops = pg;
-    txtC(fuss + (pages.length > 1 ? "  ·  Seite " + (i + 1) + " / " + pages.length : ""), W / 2, M - 8, 7.5, false, GREY);
-    ops = sv;
-  });
+  pages.forEach((pg, i3) => { const sv = ops; ops = pg; ciFuss(txt, wid, i3 + 1, pages.length); ops = sv; });
 
   /* PDF zusammenbauen */
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const imRef = [];
   used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
   const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
@@ -3874,7 +3893,7 @@ function wartRow(w, y) {
   return `<div class="wrow${d ? " done" : ""}"><label><input type="checkbox" data-w="${esc(w.id)}"${d ? " checked" : ""}><span><b>${esc(w.task)}</b>${m ? `<em>${esc(m)}</em>` : ""}${late ? '<i>überfällig</i>' : ""}</span></label><span class="wbtns">${mv}<button class="wedit" data-e="${esc(w.id)}" aria-label="Wartung bearbeiten">Ändern</button></span></div>`;
 }
 function wartPdf(y) {
-  const W = 595, H = 842, M = 46, TW = W - 2 * M, RED = "0.784 0.086 0.114", DARK = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49", LITE = "0.94 0.93 0.92";
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, RED = "0.784 0.086 0.114", DARK = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49", LITE = "0.94 0.93 0.92";
   const cv = document.createElement("canvas").getContext("2d");
   const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\xa0-\xff]/g, "?");
   const esc2 = t => t.replace(/[\\()]/g, "\\$&");
@@ -3888,12 +3907,12 @@ function wartPdf(y) {
   const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || DARK} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
   const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
   const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${lw || 1} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const used = [];
   const newPage = () => {
     ops = []; pages.push(ops);
-    rect(0, H - 34, W, 34, RED);
-    txt("FEUERWEHR ZUCHWIL", M, H - 23, 12, true, "1 1 1");
-    txt("Wartungsplan " + y, W - M - wid("Wartungsplan " + y, 10, false), H - 22, 10, false, "1 1 1");
-    yy = H - 62;
+    img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W);
+    yy = CI_TITEL_Y + 6;
   };
   newPage();
   const list = wartAct().filter(w => wartIn(w, y)), open = list.filter(w => !wartDone(w, y));
@@ -3901,7 +3920,7 @@ function wartPdf(y) {
   txt("Wartungsarbeiten " + y, M, yy - 16, 21, true, DARK); yy -= 24;
   txt(list.length - open.length + " von " + list.length + " erledigt" + (sum ? "   ·   offene Kosten " + chf(sum) : ""), M, yy - 10, 10, false, GREY); yy -= 22;
   line(M, yy, W - M, yy, RED, 2); yy -= 22;
-  const need = h => { if (yy - h < M + 26) newPage(); };
+  const need = h => { if (yy - h < 92) newPage(); };
   ["Fahrzeuge", "Material"].forEach(k => {
     const inK = list.filter(w => w.kind === k); if (!inK.length) return;
     need(46); txt(k.toUpperCase(), M, yy - 9, 10.5, true, RED); yy -= 20;
@@ -3929,20 +3948,15 @@ function wartPdf(y) {
       yy -= 6;
     });
   });
-  const dstr = new Date().toLocaleDateString("de-CH");
-  pages.forEach((p, i) => {
-    const sv = ops; ops = p;
-    line(M, M + 16, W - M, M + 16, "0.85 0.85 0.85", .8);
-    txt("Wartungsplan «Prüfintervalle Feuerwehr Zuchwil» · Stand " + dstr, M, M + 5, 8, false, GREY);
-    const pg = "Seite " + (i + 1) + " / " + pages.length;
-    txt(pg, W - M - wid(pg, 8, false), M + 5, 8, false, GREY);
-    ops = sv;
-  });
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  pages.forEach((p, i) => { const sv = ops; ops = p; ciFuss(txt, wid, i + 1, pages.length); ops = sv; });
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
   const kids = [];
   pages.forEach(p => {
     const st = p.join("\n"), ci = objs.length + 1, pi = objs.length;
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
     kids.push(pi);
   });
   objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
@@ -3991,6 +4005,7 @@ function wartView(year) {
     catch (e) { msg.textContent = "PDF konnte nicht erstellt werden."; }
   });
   wartPull().then(ok => { if (ok && state.view === "wart") wartView(state.wy); });
+  if (!CISEED || !CILOGO) Promise.all([ciSeed(), bsImgs().catch(() => null)]).then(() => { if (state.view === "wart") wartView(state.wy); });
 }
 function wartYears(y, iv, old) {
   const out = (old || []).filter(v => v < y);
@@ -4616,7 +4631,7 @@ function aaPdf() {
     txt(pg, W - M - wid(pg, 8, false), M + 5, 8, false, GREY);
     ops = sv;
   });
-  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
   const kids = [];
   pages.forEach(p => { const st = p.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
   objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
