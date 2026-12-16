@@ -1,4 +1,4 @@
-const APP_VERSION = "1.317";
+const APP_VERSION = "1.318";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -1352,24 +1352,21 @@ function vollView() {
       <label class="wf"><span>Name</span><input id="v-n" value="${esc(VSTATE.n || "")}" placeholder="Vorname Nachname"></label>
       <label class="wf"><span>Einkaufsdatum</span><input id="v-d" type="date" value="${esc(VSTATE.d || "")}"></label>
     </div>
-    <div class="note" id="v-sum"></div>
     <div class="row"><button class="btn primary" id="v-pdf">PDF öffnen</button><button class="btn" id="v-share">Teilen</button></div>
     <div class="row"><button class="btn" id="v-print">Drucken</button><button class="btn ghost" id="v-clr">Zurücksetzen</button></div>
     <div class="note" id="v-msg" hidden></div>`;
   const msg = document.getElementById("v-msg"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
-  const sum = () => { document.getElementById("v-sum").innerHTML = vBereit() ? `Vollmacht für <b>${esc(vName())}</b> · Einkaufsdatum <b>${esc(vDatum())}</b>` : "Trage Name und Einkaufsdatum ein."; };
-  sum();
+  const sperre = () => ["v-pdf", "v-share", "v-print"].forEach(i => { const b = document.getElementById(i); if (b) b.disabled = !vBereit(); });
   const nf = document.getElementById("v-n"), df = document.getElementById("v-d");
-  nf.oninput = () => { VSTATE.n = nf.value; sum(); vSave(); vBuild(); };
-  df.oninput = () => { VSTATE.d = df.value; sum(); vSave(); vBuild(); };
+  nf.oninput = () => { VSTATE.n = nf.value; sperre(); vSave(); vBuild(); };
+  df.oninput = () => { VSTATE.d = df.value; sperre(); vSave(); vBuild(); };
   document.getElementById("v-clr").onclick = () => { VSTATE.d = ""; vSave(); vBuild(0); vollView(); };
-  const ok = () => { if (!vBereit()) { say("Trage zuerst Name und Einkaufsdatum ein."); return false; } if (!VFILE) { say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); vBuild(0); return false; } return true; };
+  const ok = () => { if (!vBereit()) return false; if (!VFILE) { vBuild(0); return false; } return true; };
   document.getElementById("v-pdf").onclick = () => {
     if (!ok()) return;
     const u = URL.createObjectURL(VFILE), w = window.open(u, "_blank");
     if (!w) location.href = u;
     setTimeout(() => URL.revokeObjectURL(u), 60000);
-    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
   };
   document.getElementById("v-share").onclick = () => {
     if (!ok()) return;
@@ -1382,8 +1379,8 @@ function vollView() {
     fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
     fr.src = u; document.body.appendChild(fr);
     fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
-    say("Falls kein Druckfenster erscheint: «PDF öffnen» wählen und dort drucken.");
   };
+  sperre();
   vBuild(0);
   vPull().then(k => { if (k && state.view === "voll") vollView(); });
   if (!VSEED) vSeed().then(() => { if (state.view === "voll") vollView(); });
