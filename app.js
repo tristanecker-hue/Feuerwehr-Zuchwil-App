@@ -1,4 +1,4 @@
-const APP_VERSION = "1.326";
+const APP_VERSION = "1.327";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3005,8 +3005,11 @@ const pbChf = n => (Math.round((+n || 0) * 100) / 100).toLocaleString("de-CH", {
 const pbArtGet = id => PB.art.find(a => a.id === id) || null;
 const pbJahr = b => (b.d || "").slice(0, 4) || String(new Date().getFullYear());
 const pbSumme = b => Math.round((+b.n || 0) * (+b.pr || 0) * 20) / 20;
+/* mw === 0 heisst: der Preis ist bereits inkl. MwSt. */
+const pbIstInkl = x => x && x.mw === 0;
+const pbNetto = b => pbIstInkl(b) ? pbSumme(b) / (1 + pbMwst()) : pbSumme(b);
 const pbBest = j => PB.best.filter(b => pbJahr(b) === String(j)).sort((a, b) => (b.d || "").localeCompare(a.d || ""));
-const pbAus = j => pbBest(j).reduce((s, b) => s + pbSumme(b), 0);
+const pbAus = j => pbBest(j).reduce((s, b) => s + pbNetto(b), 0);
 const pbBud = j => +(PB.bud || {})[String(j)] || 0;
 const pbMwst = () => (PB.mwst == null || PB.mwst === "" ? 8.1 : +PB.mwst) / 100;
 const pbSatz = () => (PB.mwst == null || PB.mwst === "" ? 8.1 : PB.mwst);
@@ -3064,6 +3067,14 @@ function pbKat() {
     neu++;
   });
   PB.imp = PB.imp || [];
+  if (PB.imp.indexOf("zopfi-preise") < 0) {
+    PB.imp.push("zopfi-preise");
+    PB.art.forEach(a => {
+      if (a.pr || (a.lief || "").indexOf("Zopfi") < 0) return;
+      if (/20\s*mm/.test(a.nm)) { a.pr = 8; a.mw = 0; neu++; }
+      if (/25\s*mm/.test(a.nm)) { a.pr = 8.5; a.mw = 0; neu++; }
+    });
+  }
   PB_IMP.forEach(o => {
     if (PB.imp.indexOf(o.k) >= 0) return;
     PB.imp.push(o.k);
@@ -3162,15 +3173,14 @@ function pbDoc() {
     const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
     return new File([u], name, { type: "application/pdf" });
   };
-  D.kopf = titel => {
+  D.kopf = (titel, ohneDatum) => {
     D.newPage();
     D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W);
     const tl = wrap(titel, 16, true, TW);
     let y = CI_TITEL_Y;
     tl.forEach((t, i) => D.txt(t, M, y - i * 18, 16, true, RED));
     y -= (tl.length - 1) * 18 + 20;
-    D.txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
-    y -= 16;
+    if (ohneDatum) { y -= 2; } else { D.txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY); y -= 16; }
     D.rect(M, y, TW, 4.5, RED);
     return y - 24;
   };
@@ -3184,9 +3194,9 @@ async function pbPdfBest(lines) {
   const bilder = [];
   for (const b of g) bilder.push(await pbImgPdf(pbArtGet(b.a) || b));
   const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE } = D;
-  const net = g.reduce((su, b) => su + pbSumme(b), 0), br = pbBrutto(net);
+  const net = g.reduce((su, b) => su + pbNetto(b), 0), br = pbBrutto(net);
   const bnr = g[0].bnr || "", lief = [...new Set(g.map(b => b.lief).filter(Boolean))].join(", ");
-  let y = D.kopf(g.length > 1 ? "Bestellung vom " + pbDat(g[0].d) : "Bestellung " + (g[0].nm || "PSA"));
+  let y = D.kopf(g.length > 1 ? "Bestellung vom " + pbDat(g[0].d) : "Bestellung " + (g[0].nm || "PSA"), g.length > 1);
   const kopfz = [["Lieferant", lief || "–"], ["Datum", pbDat(g[0].d)]];
   if (bnr) kopfz.push(["Bestellnummer", bnr]);
   if (g.length === 1 && g[0].bem) kopfz.push(["Bemerkung", g[0].bem]);
@@ -3215,7 +3225,7 @@ async function pbPdfBest(lines) {
     bem.forEach((t, j) => D.txt(t, M + 70, y - 13 - nm.length * 10 - j * 9, 7.5, false, GREY));
     D.txt(String(b.n), M + 296, y - 13, 8.5, false, TXT);
     D.txt(pbChf(b.pr), M + 335, y - 13, 8.5, false, TXT);
-    D.txtR(pbChf(pbSumme(b)), M + TW - 8, y - 13, 8.5, false, TXT);
+    D.txtR(pbChf(pbSumme(b)) + (pbIstInkl(b) ? " i" : ""), M + TW - 8, y - 13, 8.5, false, TXT);
     y -= h;
     D.line(M, y, M + TW, y, LINE, .5);
   });
@@ -3271,7 +3281,7 @@ async function pbPdfJahr(J) {
   await ciSeed(); await bsImgs();
   const liste = pbBest(J).slice().reverse(), net = pbAus(J), br = pbBrutto(net), bud = pbBud(J);
   const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE } = D;
-  let y = D.kopf("Bestellungen PSA " + J);
+  let y = D.kopf("Bestellungen PSA " + J, true);
   const zeilen = [["Budget " + J, bud ? pbChf(bud) : "–"], ["Bestellt exkl. MwSt.", pbChf(net)], ["MwSt. " + pbSatz() + " %", pbChf(br - net)], ["Total inkl. MwSt.", pbChf(br)], ["Restbudget", bud ? pbChf(bud - br) : "–"]];
   const bh = 14 + zeilen.length * 15 + 8;
   D.rect(M, y - bh, TW, bh, BOX);
@@ -3296,7 +3306,7 @@ async function pbPdfJahr(J) {
     if (b.bnr) D.txt("Nr. " + b.bnr, M + 70, y - 12 - nm.length * 10, 7, false, GREY);
     D.txt(String(b.n), M + 306, y - 12, 8.5, false, TXT);
     D.txt(pbChf(b.pr), M + 345, y - 12, 8.5, false, TXT);
-    D.txtR(pbChf(pbSumme(b)), M + TW - 8, y - 12, 8.5, false, TXT);
+    D.txtR(pbChf(pbSumme(b)) + (pbIstInkl(b) ? " i" : ""), M + TW - 8, y - 12, 8.5, false, TXT);
     y -= h;
     D.line(M, y, M + TW, y, LINE, .5);
   });
@@ -3330,7 +3340,7 @@ const pbDat = d => (d || "").split("-").reverse().join(".");
 /* Eine Zeile; Positionen mit gleicher Bestellnummer kommen als aufklappbare Bestellung */
 function pbZeile(b) {
   const a = pbArtGet(b.a);
-  return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc(pbDat(b.d))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} exkl.</em></span></div>`;
+  return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc(pbDat(b.d))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} ${pbIstInkl(b) ? "inkl." : "exkl."}</em></span></div>`;
 }
 function pbBloecke(liste) {
   const grp = {}, reihe = [];
@@ -3341,11 +3351,11 @@ function pbBloecke(liste) {
   });
   return reihe.map(r => {
     if (!r.bnr) return r.html;
-    const g = grp[r.bnr], net = g.reduce((su, b) => su + pbSumme(b), 0), br = pbBrutto(net);
+    const g = grp[r.bnr], net = g.reduce((su, b) => su + pbNetto(b), 0), br = pbBrutto(net);
     const lief = [...new Set(g.map(b => b.lief).filter(Boolean))].join(", ");
     const stk = g.reduce((su, b) => su + (+b.n || 0), 0);
     return `<details class="pbgrp" data-grp="${esc(r.bnr)}">
-      <summary><span class="pbtxt"><b>Bestellung vom ${esc(pbDat(g[0].d))}</b><em>${lief ? esc(lief) + " · " : ""}${g.length} Positionen · ${stk} Stück · Nr. ${esc(r.bnr)}</em></span><span class="pbsum"><b>${pbChf(net)}</b><em>exkl. MwSt.</em></span></summary>
+      <summary><span class="pbtxt"><b>Bestellung vom ${esc(pbDat(g[0].d))}</b><em>${lief ? esc(lief) + " · " : ""}${g.length} ${g.length === 1 ? "Position" : "Positionen"} · ${stk} Stück · Nr. ${esc(r.bnr)}</em></span><span class="pbsum"><b>${pbChf(br)}</b><em>inkl. MwSt.</em></span></summary>
       ${g.map(pbZeile).join("")}
       <div class="pbgfoot"><span>MwSt. ${esc(pbSatz())} %</span><b>${pbChf(br - net)}</b></div>
       <div class="pbgfoot tot"><span>Total inkl. MwSt.</span><b>${pbChf(br)}</b></div>
@@ -3434,23 +3444,38 @@ function pbForm(id, artId) {
   const b = id ? PB.best.find(x => x.id === id) : null;
   const vor = artId ? pbArtGet(artId) : null;
   const heute = new Date().toISOString().slice(0, 10);
-  const d = b || { a: (vor || PB.art[0] || {}).id || "", n: 1, pr: (vor || PB.art[0] || {}).pr || 0, d: state.pbj && state.pbj !== new Date().getFullYear() ? state.pbj + heute.slice(4) : heute, bem: "" };
+  const d = b || { a: (vor || PB.art[0] || {}).id || "", n: 1, pr: (vor || PB.art[0] || {}).pr || 0, mw: (vor || PB.art[0] || {}).mw === 0 ? 0 : 1, d: state.pbj && state.pbj !== new Date().getFullYear() ? state.pbj + heute.slice(4) : heute, bem: "" };
   app.innerHTML = `<section class="hero"><h1>${b ? "Bestellung ändern" : "Bestellung erfassen"}</h1><p>Artikel wählen, Anzahl und Preis erfassen.</p></section>
     <div class="wform">
       <label class="wf"><span>Artikel</span><select id="pf-a">${PB.art.map(a => `<option value="${esc(a.id)}"${a.id === d.a ? " selected" : ""}>${esc(a.nm)}${a.lief ? " – " + esc(a.lief) : ""}</option>`).join("")}</select></label>
       <label class="wf"><span>Anzahl</span><input id="pf-n" inputmode="numeric" value="${esc(d.n)}"></label>
-      <label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
       <label class="wf"><span>Datum</span><input id="pf-d" type="date" value="${esc(d.d)}"></label>
       <label class="wf"><span>Bemerkung</span><input id="pf-bem" value="${esc(d.bem || "")}" placeholder="z. B. Grösse oder für wen"></label>
       <label class="wf"><span>Bestellnummer (gleiche Nummer = eine Bestellung)</span><input id="pf-bnr" value="${esc(d.bnr || "")}" placeholder="optional"></label>
     </div>
+    <div class="row lief"><span class="lieft">Preis ist</span><button class="btn${d.mw === 0 ? "" : " primary"}" data-fmw="1">exkl. MwSt.</button><button class="btn${d.mw === 0 ? " primary" : ""}" data-fmw="0">inkl. MwSt.</button></div>
     <div class="note" id="pf-sum"></div>
     <div class="row"><button class="btn primary" id="pf-s">Speichern</button><button class="btn" id="pf-c">Abbrechen</button></div>
     ${b ? '<div class="row"><button class="btn" id="pf-pdf">PDF öffnen</button><button class="btn" id="pf-share">Teilen</button></div><div class="note" id="pf-msg" hidden></div><div class="row"><button class="btn ghost" id="pf-del">Löschen</button></div>' : ""}`;
   const q = i => document.getElementById(i);
   const zahl = v => parseFloat(String(v || "").replace(/'/g, "").replace(",", ".")) || 0;
-  const sum = () => { const net = (parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value); q("pf-sum").innerHTML = `Total exkl. MwSt. <b>CHF ${pbChf(net)}</b> · inkl. <b>CHF ${pbChf(pbBrutto(net))}</b>`; };
-  q("pf-a").onchange = () => { const a = pbArtGet(q("pf-a").value); if (a && a.pr && !b) q("pf-pr").value = pbChf(a.pr); sum(); };
+  let fmw = d.mw === 0 ? 0 : 1;
+  const sum = () => {
+    const roh = Math.round((parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value) * 20) / 20;
+    const net = fmw === 0 ? roh / (1 + pbMwst()) : roh;
+    q("pf-sum").innerHTML = `Total exkl. MwSt. <b>CHF ${pbChf(net)}</b> · inkl. <b>CHF ${pbChf(pbBrutto(net))}</b>`;
+  };
+  app.querySelectorAll("[data-fmw]").forEach(bt => bt.onclick = () => { fmw = +bt.dataset.fmw; app.querySelectorAll("[data-fmw]").forEach(x => x.classList.toggle("primary", +x.dataset.fmw === fmw)); sum(); });
+  q("pf-a").onchange = () => {
+    const a = pbArtGet(q("pf-a").value);
+    if (a && !b) {
+      if (a.pr) q("pf-pr").value = pbChf(a.pr);
+      fmw = a.mw === 0 ? 0 : 1;
+      app.querySelectorAll("[data-fmw]").forEach(x => x.classList.toggle("primary", +x.dataset.fmw === fmw));
+    }
+    sum();
+  };
   q("pf-n").oninput = sum; q("pf-pr").oninput = sum;
   sum();
   q("pf-c").onclick = () => state.pbvon === "art" ? pbArtView() : pbView();
@@ -3467,7 +3492,7 @@ function pbForm(id, artId) {
     const n = parseInt(q("pf-n").value, 10) || 0, pr = zahl(q("pf-pr").value), dat = q("pf-d").value || heute;
     if (!a) { alert("Erfasse zuerst einen Artikel."); return; }
     if (!n) { alert("Trage eine Anzahl ein."); return; }
-    const neu = { id: b ? b.id : pbId(), a: a.id, nm: a.nm, lief: a.lief || "", img: a.img || "", iu: a.iu || "", n, pr, d: dat, bem: q("pf-bem").value.trim(), bnr: q("pf-bnr").value.trim() };
+    const neu = { id: b ? b.id : pbId(), a: a.id, nm: a.nm, lief: a.lief || "", img: a.img || "", iu: a.iu || "", n, pr, mw: fmw, d: dat, bem: q("pf-bem").value.trim(), bnr: q("pf-bnr").value.trim() };
     if (b) PB.best = PB.best.map(x => x.id === b.id ? neu : x); else PB.best.push(neu);
     pbSave();
     state.pbj = +dat.slice(0, 4);
@@ -3504,8 +3529,9 @@ function pbArtForm(id) {
     <div class="wform">
       <label class="wf"><span>Bezeichnung</span><input id="pa-nm" value="${esc(d.nm)}" placeholder="z. B. Einsatzhose"></label>
       <label class="wf"><span>Lieferant</span><input id="pa-lf" value="${esc(d.lief)}" placeholder="z. B. Hüsler Berufskleidung"></label>
-      <label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="pa-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pa-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
     </div>
+    <div class="row lief"><span class="lieft">Preis ist</span><button class="btn${d.mw === 0 ? "" : " primary"}" data-mw="1">exkl. MwSt.</button><button class="btn${d.mw === 0 ? " primary" : ""}" data-mw="0">inkl. MwSt.</button></div>
     <div class="pbbildbox" id="pa-vor">${pbBild(bild, "pbgross")}</div>
     <div class="row"><label class="btn lesup">Bild wählen<input type="file" accept="image/*" id="pa-img" hidden></label><button class="btn" id="pa-wg">Bild entfernen</button></div>
     <div class="note" id="pa-m" hidden></div>
@@ -3513,6 +3539,8 @@ function pbArtForm(id) {
     ${a ? '<div class="row"><button class="btn ghost" id="pa-del">Löschen</button></div>' : ""}`;
   nimgFill(app);
   const q = i => document.getElementById(i), msg = q("pa-m"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  let mw = d.mw === 0 ? 0 : 1;
+  app.querySelectorAll("[data-mw]").forEach(bt => bt.onclick = () => { mw = +bt.dataset.mw; app.querySelectorAll("[data-mw]").forEach(x => x.classList.toggle("primary", +x.dataset.mw === mw)); });
   const zeig = () => { q("pa-vor").innerHTML = pbBild(bild, "pbgross"); nimgFill(app); };
   q("pa-img").onchange = async e => {
     const f = e.target.files && e.target.files[0];
@@ -3532,7 +3560,7 @@ function pbArtForm(id) {
     const nm = q("pa-nm").value.trim();
     if (!nm) { alert("Trage eine Bezeichnung ein."); return; }
     const pr = parseFloat((q("pa-pr").value || "").replace(/'/g, "").replace(",", ".")) || 0;
-    const neu = { id: a ? a.id : pbId(), nm, lief: q("pa-lf").value.trim(), pr: Math.round(pr * 100) / 100, img: bild.img, iu: bild.iu };
+    const neu = { id: a ? a.id : pbId(), k: a ? a.k : undefined, nm, lief: q("pa-lf").value.trim(), pr: Math.round(pr * 100) / 100, mw, img: bild.img, iu: bild.iu };
     if (a) PB.art = PB.art.map(x => x.id === a.id ? neu : x); else PB.art.push(neu);
     pbSave(); pbArtView();
   };
