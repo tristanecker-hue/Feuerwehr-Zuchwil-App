@@ -881,6 +881,10 @@ html.dv #app:has(#g-sum) > .gkopf, html.dv #app:has(#g-sum) > .glist { max-width
 .pbsum em { display: block; font-style: normal; font-size: .72rem; color: var(--muted); }
 .pbth { display: block; width: 46px; height: 46px; object-fit: contain; border-radius: 8px; background: #efece8; }
 .pbth.leer { background: #efece8; }
+.pbtit { margin: 0 0 10px; font-size: .95rem; letter-spacing: .02em; text-transform: uppercase; color: var(--red, #c81616); }
+.pbrow.mitbtn { grid-template-columns: 1fr auto; gap: 8px; }
+.pbklick { display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center; min-width: 0; }
+.btn.pbbest { flex: none; padding: 8px 12px; font-size: .85rem; white-space: nowrap; }
 .pbbildbox { margin: 12px 0 10px; }
 .pbgross { display: block; width: 100%; max-width: 320px; max-height: 220px; object-fit: contain; border-radius: 12px; background: #efece8; }
 .pbgross.leer { height: 120px; }

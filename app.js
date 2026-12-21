@@ -1,4 +1,4 @@
-const APP_VERSION = "1.322";
+const APP_VERSION = "1.323";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3080,6 +3080,152 @@ const pbBild = (a, cls) => a && (a.iu || a.img)
   ? `<img class="${cls || "pbth"}"${a.iu ? ` data-ref="${esc(a.iu)}"` : ` src="${esc(a.img)}"`} alt="" loading="lazy" onerror="this.removeAttribute('src');this.classList.add('leer')">`
   : `<span class="${cls || "pbth"} leer"></span>`;
 
+/* ---------- Bestellungen PSA: PDF im CI ---------- */
+let PBFILE = null, PB1FILE = null, pbBT = 0, pbB1T = 0;
+async function pbImgPdf(a) {
+  if (!a) return null;
+  if (a.img) return await gImgGet(a.img);
+  if (a.iu) {
+    const d = await nimgGet(a.iu);
+    if (!d || d.indexOf("base64,") < 0) return null;
+    try {
+      const bin = atob(d.split("base64,")[1]), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return Object.assign({ d: bin }, bsJpegSize(u8));
+    } catch (e) { return null; }
+  }
+  return null;
+}
+/* Gemeinsames Gerüst: liefert Zeichenbefehle und baut daraus die PDF-Datei */
+function pbDoc() {
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/…/g, "...").replace(/\t/g, " ").replace(/[^\n\x20-\x7e\x96\xa0-\xff]/g, "?");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const wrap = (t, size, bold, w2) => { const out = []; let l = ""; fix(t).split(" ").forEach(word => { const x = l ? l + " " + word : word; if (wid(x, size, bold) > w2 && l) { out.push(l); l = word; } else l = x; }); if (l) out.push(l); return out; };
+  const pages = []; let ops = null;
+  const D = { W, H, M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE, wid, wrap, pages };
+  D.txt = (t, x, y, size, bold, col) => { if (!String(t == null ? "" : t).length) return; ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`); };
+  D.txtR = (t, xr, y, size, bold, col) => D.txt(t, xr - wid(t, size, bold), y, size, bold, col);
+  D.rect = (x, y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+  D.line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
+  D.img = (im, x, y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  D.newPage = () => { ops = []; pages.push(ops); };
+  D.fertig = name => {
+    pages.forEach((pg, i) => { const sv = ops; ops = pg; ciFuss(D.txt, wid, i + 1, pages.length); ops = sv; });
+    const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
+    const imRef = [];
+    used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+    const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+    const kids = [];
+    pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`, `<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+    objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+    let out = "%PDF-1.4\n"; const off = [];
+    objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+    const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+    return new File([u], name, { type: "application/pdf" });
+  };
+  D.kopf = titel => {
+    D.newPage();
+    D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W);
+    const tl = wrap(titel, 16, true, TW);
+    let y = CI_TITEL_Y;
+    tl.forEach((t, i) => D.txt(t, M, y - i * 18, 16, true, RED));
+    y -= (tl.length - 1) * 18 + 20;
+    D.txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
+    y -= 16;
+    D.rect(M, y, TW, 4.5, RED);
+    return y - 24;
+  };
+  return D;
+}
+/* Eine einzelne Bestellung */
+async function pbPdf1(b) {
+  await ciSeed(); await bsImgs();
+  const a = pbArtGet(b.a), bild = await pbImgPdf(a || b);
+  const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE } = D;
+  let y = D.kopf("Bestellung " + (b.nm || (a ? a.nm : "Artikel")));
+  const net = pbSumme(b), br = pbBrutto(net);
+  const zeilen = [["Artikel", b.nm || (a ? a.nm : "")], ["Lieferant", b.lief || "–"], ["Datum", (b.d || "").split("-").reverse().join(".")], ["Bemerkung", b.bem || "–"]];
+  const bh = 14 + zeilen.length * 15 + 8;
+  D.rect(M, y - bh, TW, bh, BOX);
+  zeilen.forEach(([k, v], i) => { D.txt(k, M + 10, y - 20 - i * 15, 9, true, RED); D.txt(v, M + 110, y - 20 - i * 15, 9, false, TXT); });
+  y -= bh + 16;
+  if (bild && bild.w) { const h = D.img(bild, M, y - Math.min(150, 150 * bild.h / bild.w), Math.min(150, 150 * bild.w / bild.h)); y -= Math.min(150, 150 * bild.h / bild.w) + 16; }
+  D.rect(M, y - 16, TW, 16, DARK);
+  D.txt("Position", M + 8, y - 11.5, 9, true, "1 1 1");
+  D.txtR("Betrag", M + TW - 8, y - 11.5, 9, true, "1 1 1");
+  y -= 16;
+  const zl = (t, v, tot) => { if (tot) D.rect(M, y - 17, TW, 17, TOTBG); D.txt(t, M + 8, y - 12, 9, !!tot, tot ? RED : TXT); D.txtR(v, M + TW - 8, y - 12, 9, !!tot, tot ? RED : TXT); y -= 17; D.line(M, y, M + TW, y, tot ? RED : LINE, tot ? 1 : .5); };
+  zl(b.n + " × CHF " + pbChf(b.pr) + " (exkl. MwSt.)", pbChf(net));
+  zl("MwSt. " + pbSatz() + " %", pbChf(br - net));
+  zl("Total inkl. MwSt.", pbChf(br), true);
+  return D.fertig("Bestellung " + (b.nm || "PSA").replace(/[^\wÄÖÜäöü ().-]/g, "") + " " + (b.d || psaDat()) + ".pdf");
+}
+/* Alle Bestellungen eines Jahres */
+async function pbPdfJahr(J) {
+  await ciSeed(); await bsImgs();
+  const liste = pbBest(J).slice().reverse(), net = pbAus(J), br = pbBrutto(net), bud = pbBud(J);
+  const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE } = D;
+  let y = D.kopf("Bestellungen PSA " + J);
+  const zeilen = [["Budget " + J, bud ? pbChf(bud) : "–"], ["Bestellt exkl. MwSt.", pbChf(net)], ["MwSt. " + pbSatz() + " %", pbChf(br - net)], ["Total inkl. MwSt.", pbChf(br)], ["Restbudget", bud ? pbChf(bud - br) : "–"]];
+  const bh = 14 + zeilen.length * 15 + 8;
+  D.rect(M, y - bh, TW, bh, BOX);
+  zeilen.forEach(([k, v], i) => { const fett = i >= 3; D.txt(k, M + 10, y - 20 - i * 15, 9, fett, fett ? RED : TXT); D.txtR(v, M + TW - 10, y - 20 - i * 15, 9, fett, fett ? RED : TXT); });
+  y -= bh + 18;
+  const kopf = () => {
+    D.rect(M, y - 15, TW, 15, RED);
+    [["Datum", 8], ["Artikel", 70], ["Anzahl", 300], ["Stückpreis", 345]].forEach(([t, dx]) => D.txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    D.txtR("Betrag exkl.", M + TW - 8, y - 10.5, 8, true, "1 1 1");
+    y -= 15;
+  };
+  D.rect(M, y - 16, TW, 16, DARK);
+  D.txt("Bestellungen", M + 8, y - 11.5, 9, true, "1 1 1");
+  y -= 20;
+  kopf();
+  if (!liste.length) { D.txt("Für " + J + " ist nichts erfasst.", M + 8, y - 14, 9, false, GREY); y -= 20; }
+  liste.forEach(b => {
+    const nm = D.wrap(b.nm || "Artikel", 8.5, false, 225), h = Math.max(17, nm.length * 10 + 7);
+    if (y - h < 95) { D.newPage(); D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W); y = CI_TITEL_Y + 10; kopf(); }
+    D.txt((b.d || "").split("-").reverse().join("."), M + 8, y - 12, 8.5, false, GREY);
+    nm.forEach((t, i) => D.txt(t, M + 70, y - 12 - i * 10, 8.5, false, TXT));
+    D.txt(String(b.n), M + 306, y - 12, 8.5, false, TXT);
+    D.txt(pbChf(b.pr), M + 345, y - 12, 8.5, false, TXT);
+    D.txtR(pbChf(pbSumme(b)), M + TW - 8, y - 12, 8.5, false, TXT);
+    y -= h;
+    D.line(M, y, M + TW, y, LINE, .5);
+  });
+  D.rect(M, y - 18, TW, 18, TOTBG);
+  D.txt("Total " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") + " exkl. MwSt.", M + 8, y - 12.5, 9, true, RED);
+  D.txtR(pbChf(net), M + TW - 8, y - 12.5, 9, true, RED);
+  y -= 18;
+  D.line(M, y, M + TW, y, RED, 1);
+  D.rect(M, y - 18, TW, 18, TOTBG);
+  D.txt("Total inkl. MwSt. " + pbSatz() + " %", M + 8, y - 12.5, 9, true, RED);
+  D.txtR(pbChf(br), M + TW - 8, y - 12.5, 9, true, RED);
+  return D.fertig("Bestellungen PSA " + J + ".pdf");
+}
+function pbBuildJahr(J, ms) {
+  clearTimeout(pbBT);
+  pbBT = setTimeout(() => { pbPdfJahr(J).then(f => { PBFILE = f; }).catch(() => { PBFILE = null; }); }, ms == null ? 400 : ms);
+}
+function pbZeig(f, say) {
+  if (!f) { if (say) say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); return; }
+  const u = URL.createObjectURL(f), w = window.open(u, "_blank");
+  if (!w) location.href = u;
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+function pbTeil(f, say) {
+  if (!f) { if (say) say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); return; }
+  if (!(navigator.canShare && navigator.canShare({ files: [f] }))) { if (say) say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
+  navigator.share({ files: [f] }).then(() => say && say("")).catch(e => { if (e && e.name !== "AbortError" && say) say("Teilen nicht möglich."); });
+}
+
 function pbView(j) {
   state.mod = null; state.sub = null; state.view = "pbest"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
@@ -3094,6 +3240,7 @@ function pbView(j) {
   app.innerHTML = `<section class="hero"><h1>Bestellungen PSA</h1><p>Artikel, Bestellungen und Budget der persönlichen Ausrüstung.</p></section>
     <div class="wyr">${pbJahre().map(y => `<button class="${y === J ? "on" : ""}" data-j="${y}">${y}</button>`).join("")}</div>
     <div class="pbbud">
+      <h3 class="pbtit">Budget ${J}</h3>
       <div class="wform">
         <label class="wf"><span>Budget ${J} in CHF (inkl. MwSt.)</span><input id="pb-bud" inputmode="decimal" placeholder="0.00" value="${bud ? esc(pbChf(bud)) : ""}"></label>
         <label class="wf"><span>MwSt.-Satz in %</span><input id="pb-mw" inputmode="decimal" value="${esc(PB.mwst == null || PB.mwst === "" ? "8.1" : PB.mwst)}"></label>
@@ -3108,6 +3255,8 @@ function pbView(j) {
       <p class="foot">${bud ? pct + " % des Budgets ausgegeben · " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") : "Trage oben das Jahresbudget ein, dann rechnet die App das Restbudget."}<br>Artikelpreise sind exkl. MwSt., das Budget wird inkl. MwSt. gerechnet.</p>
     </div>
     <div class="row"><button class="btn primary" id="pb-neu">Bestellung erfassen</button><button class="btn" id="pb-art">Artikel</button></div>
+    <div class="row"><button class="btn" id="pb-pdf">PDF ${J}</button><button class="btn" id="pb-share">Teilen</button></div>
+    <div class="note" id="pb-msg" hidden></div>
     ${liste.length ? liste.map(b => {
       const a = pbArtGet(b.a);
       return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc((b.d || "").split("-").reverse().join("."))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} exkl.</em></span></div>`;
@@ -3116,11 +3265,31 @@ function pbView(j) {
   nimgFill(app);
   app.querySelectorAll("[data-j]").forEach(b => b.onclick = () => pbView(+b.dataset.j));
   const bf = document.getElementById("pb-bud");
-  bf.onchange = () => { PB.bud = PB.bud || {}; const v = parseFloat((bf.value || "").replace(/'/g, "").replace(",", ".")); if (v > 0) PB.bud[String(J)] = Math.round(v * 100) / 100; else delete PB.bud[String(J)]; pbSave(); pbView(J); };
+  let bt = 0;
+  bf.oninput = () => {
+    clearTimeout(bt);
+    bt = setTimeout(() => {
+      PB.bud = PB.bud || {};
+      const v = parseFloat((bf.value || "").replace(/'/g, "").replace(",", "."));
+      if (v > 0) PB.bud[String(J)] = Math.round(v * 100) / 100; else delete PB.bud[String(J)];
+      pbSave();
+      const aus2 = pbAus(J), br2 = pbBrutto(aus2), bud2 = pbBud(J), rest2 = bud2 - br2;
+      const rb = app.querySelector(".pbzahlen b.gruen, .pbzahlen b.rot");
+      if (rb) { rb.textContent = bud2 ? pbChf(rest2) : "–"; rb.className = bud2 && rest2 < 0 ? "rot" : "gruen"; }
+      const bar = app.querySelector(".pbbar i");
+      if (bar) bar.style.width = (bud2 > 0 ? Math.min(100, Math.round(br2 / bud2 * 100)) : 0) + "%";
+      const ft = app.querySelector(".pbbud .foot");
+      if (ft) ft.innerHTML = (bud2 ? Math.min(100, Math.round(br2 / bud2 * 100)) + " % des Budgets ausgegeben · " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") : "Trage oben das Jahresbudget ein, dann rechnet die App das Restbudget.") + "<br>Artikelpreise sind exkl. MwSt., das Budget wird inkl. MwSt. gerechnet.";
+    }, 500);
+  };
   const mf = document.getElementById("pb-mw");
   mf.onchange = () => { const v = parseFloat((mf.value || "").replace(",", ".")); PB.mwst = isNaN(v) || v < 0 ? 8.1 : Math.round(v * 100) / 100; pbSave(); pbView(J); };
   document.getElementById("pb-neu").onclick = () => pbForm(null);
   document.getElementById("pb-art").onclick = () => pbArtView();
+  const pmsg = document.getElementById("pb-msg"), psay = t => { pmsg.hidden = !t; pmsg.textContent = t || ""; };
+  document.getElementById("pb-pdf").onclick = () => pbZeig(PBFILE, psay);
+  document.getElementById("pb-share").onclick = () => pbTeil(PBFILE, psay);
+  pbBuildJahr(J, 0);
   app.querySelectorAll("[data-b]").forEach(r => r.onclick = () => pbForm(r.dataset.b));
   (PB.art.length ? Promise.resolve(false) : pbSeed()).then(() => pbPull()).then(ok => {
     const neu = pbKat();
@@ -3129,11 +3298,12 @@ function pbView(j) {
   window.scrollTo(0, 0);
 }
 
-function pbForm(id) {
-  state.view = "pbform"; backBtn.hidden = false;
+function pbForm(id, artId) {
+  state.view = "pbform"; state.pbvon = artId ? "art" : null; backBtn.hidden = false;
   const b = id ? PB.best.find(x => x.id === id) : null;
+  const vor = artId ? pbArtGet(artId) : null;
   const heute = new Date().toISOString().slice(0, 10);
-  const d = b || { a: (PB.art[0] || {}).id || "", n: 1, pr: (PB.art[0] || {}).pr || 0, d: state.pbj && state.pbj !== new Date().getFullYear() ? state.pbj + heute.slice(4) : heute, bem: "" };
+  const d = b || { a: (vor || PB.art[0] || {}).id || "", n: 1, pr: (vor || PB.art[0] || {}).pr || 0, d: state.pbj && state.pbj !== new Date().getFullYear() ? state.pbj + heute.slice(4) : heute, bem: "" };
   app.innerHTML = `<section class="hero"><h1>${b ? "Bestellung ändern" : "Bestellung erfassen"}</h1><p>Artikel wählen, Anzahl und Preis erfassen.</p></section>
     <div class="wform">
       <label class="wf"><span>Artikel</span><select id="pf-a">${PB.art.map(a => `<option value="${esc(a.id)}"${a.id === d.a ? " selected" : ""}>${esc(a.nm)}${a.lief ? " – " + esc(a.lief) : ""}</option>`).join("")}</select></label>
@@ -3144,14 +3314,21 @@ function pbForm(id) {
     </div>
     <div class="note" id="pf-sum"></div>
     <div class="row"><button class="btn primary" id="pf-s">Speichern</button><button class="btn" id="pf-c">Abbrechen</button></div>
-    ${b ? '<div class="row"><button class="btn ghost" id="pf-del">Löschen</button></div>' : ""}`;
+    ${b ? '<div class="row"><button class="btn" id="pf-pdf">PDF öffnen</button><button class="btn" id="pf-share">Teilen</button></div><div class="note" id="pf-msg" hidden></div><div class="row"><button class="btn ghost" id="pf-del">Löschen</button></div>' : ""}`;
   const q = i => document.getElementById(i);
   const zahl = v => parseFloat(String(v || "").replace(/'/g, "").replace(",", ".")) || 0;
   const sum = () => { const net = (parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value); q("pf-sum").innerHTML = `Total exkl. MwSt. <b>CHF ${pbChf(net)}</b> · inkl. <b>CHF ${pbChf(pbBrutto(net))}</b>`; };
   q("pf-a").onchange = () => { const a = pbArtGet(q("pf-a").value); if (a && a.pr && !b) q("pf-pr").value = pbChf(a.pr); sum(); };
   q("pf-n").oninput = sum; q("pf-pr").oninput = sum;
   sum();
-  q("pf-c").onclick = () => pbView();
+  q("pf-c").onclick = () => state.pbvon === "art" ? pbArtView() : pbView();
+  if (b) {
+    PB1FILE = null;
+    clearTimeout(pbB1T); pbB1T = setTimeout(() => { pbPdf1(b).then(f => { PB1FILE = f; }).catch(() => { PB1FILE = null; }); }, 100);
+    const fmsg = document.getElementById("pf-msg"), fsay = t => { fmsg.hidden = !t; fmsg.textContent = t || ""; };
+    q("pf-pdf").onclick = () => pbZeig(PB1FILE, fsay);
+    q("pf-share").onclick = () => pbTeil(PB1FILE, fsay);
+  }
   if (b) q("pf-del").onclick = () => { if (!confirm("Diese Bestellung löschen?")) return; PB.best = PB.best.filter(x => x.id !== b.id); pbSave(); pbView(); };
   q("pf-s").onclick = () => {
     const a = pbArtGet(q("pf-a").value);
@@ -3173,10 +3350,11 @@ function pbArtView() {
   PB.best.forEach(b => { zahl[b.a] = (zahl[b.a] || 0) + (+b.n || 0); });
   app.innerHTML = `<section class="hero"><h1>Artikel</h1><p>Artikelstamm der PSA: Bezeichnung, Lieferant, Preis und Bild.</p></section>
     <div class="row"><button class="btn primary" id="pa-neu">Artikel erfassen</button></div>
-    ${PB.art.length ? PB.art.map(a => `<div class="pbrow" data-a="${esc(a.id)}">${pbBild(a)}<span class="pbtxt"><b>${esc(a.nm)}</b><em>${esc(a.lief || "ohne Lieferant")}${zahl[a.id] ? " · bisher " + zahl[a.id] + " Stk. bestellt" : ""}</em></span><span class="pbsum"><b>${a.pr ? pbChf(a.pr) : "–"}</b></span></div>`).join("") : '<div class="note">Noch keine Artikel erfasst.</div>'}`;
+    ${PB.art.length ? PB.art.map(a => `<div class="pbrow mitbtn"><span class="pbklick" data-a="${esc(a.id)}">${pbBild(a)}<span class="pbtxt"><b>${esc(a.nm)}</b><em>${esc(a.lief || "ohne Lieferant")}${a.pr ? " · CHF " + pbChf(a.pr) : ""}${zahl[a.id] ? " · bisher " + zahl[a.id] + " Stk." : ""}</em></span></span><button class="btn pbbest" data-ab="${esc(a.id)}">Bestellen</button></div>`).join("") : '<div class="note">Noch keine Artikel erfasst.</div>'}`;
   nimgFill(app);
   document.getElementById("pa-neu").onclick = () => pbArtForm(null);
   app.querySelectorAll("[data-a]").forEach(r => r.onclick = () => pbArtForm(r.dataset.a));
+  app.querySelectorAll("[data-ab]").forEach(r => r.onclick = e => { e.stopPropagation(); pbForm(null, r.dataset.ab); });
   window.scrollTo(0, 0);
 }
 
