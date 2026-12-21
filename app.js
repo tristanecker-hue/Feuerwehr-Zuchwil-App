@@ -1,4 +1,4 @@
-const APP_VERSION = "1.332";
+const APP_VERSION = "1.334";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3121,7 +3121,7 @@ async function pbSeed() {
     HK = k;
     let sd = null;
     try { sd = await hoSeed(); } catch (e) {}
-    if (sd) add(sd.art || HART[k].name, "Hüsler Berufskleidung", sd.preis, "");
+    if (sd) add(sd.art || HART[k].name, (sd.firma && sd.firma[0]) || "Hüsler Berufskleidung", sd.preis, "");
   }
   HK = alt;
   try {
@@ -3268,7 +3268,7 @@ async function pbPdfKat() {
   for (const a of arts) bilder.push(await pbImgPdf(a));
   const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, LINE } = D;
   let y = D.kopf("Kleiderkatalog PSA", false, true);
-  D.txt(arts.length + " Artikel · Preise exkl. MwSt.", M, y - 2, 9, false, GREY);
+  D.txt(arts.length + " Artikel · Preise inkl. MwSt. " + pbSatz() + " %", M, y - 2, 9, false, GREY);
   y -= 20;
   const GAP = 14, CW = (TW - GAP) / 2, CH = 104;
   let sp = 0;
@@ -3291,7 +3291,8 @@ async function pbPdfKat() {
     nm.forEach((t, j) => D.txt(t, tx, y - 20 - j * 10, 8.5, true, TXT));
     let ty = y - 20 - nm.length * 10 - 2;
     D.wrap(a.lief || "ohne Lieferant", 7.5, false, tw).slice(0, 2).forEach((t, j) => D.txt(t, tx, ty - j * 9, 7.5, false, GREY));
-    D.txt(a.pr ? "CHF " + pbChf(a.pr) : "Preis offen", tx, y - CH + 12, 9, true, RED);
+    const pbr = a.pr ? (pbIstInkl(a) ? Math.round(a.pr * 20) / 20 : Math.round(a.pr * (1 + pbMwst()) * 20) / 20) : 0;
+    D.txt(pbr ? "CHF " + pbChf(pbr) : "Preis offen", tx, y - CH + 12, 9, true, RED);
     sp = sp ? 0 : 1;
     if (sp === 0) y -= CH + GAP;
   });
