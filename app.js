@@ -1,4 +1,4 @@
-const APP_VERSION = "1.321";
+const APP_VERSION = "1.322";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3008,6 +3008,10 @@ const pbSumme = b => (+b.n || 0) * (+b.pr || 0);
 const pbBest = j => PB.best.filter(b => pbJahr(b) === String(j)).sort((a, b) => (b.d || "").localeCompare(a.d || ""));
 const pbAus = j => pbBest(j).reduce((s, b) => s + pbSumme(b), 0);
 const pbBud = j => +(PB.bud || {})[String(j)] || 0;
+const pbMwst = () => (PB.mwst == null || PB.mwst === "" ? 8.1 : +PB.mwst) / 100;
+const pbSatz = () => (PB.mwst == null || PB.mwst === "" ? 8.1 : PB.mwst);
+/* Bruttobetrag auf 5 Rappen gerundet, wie im Shop */
+const pbBrutto = net => Math.round(net * (1 + pbMwst()) * 20) / 20;
 const pbJahre = () => {
   const now = new Date().getFullYear(), s = new Set([now, now + 1]);
   PB.best.forEach(b => s.add(+pbJahr(b)));
@@ -3082,31 +3086,39 @@ function pbView(j) {
   const now = new Date().getFullYear();
   const J = +(j || state.pbj || now);
   state.pbj = J;
-  const liste = pbBest(J), aus = pbAus(J), bud = pbBud(J), rest = bud - aus;
-  const pct = bud > 0 ? Math.min(100, Math.round(aus / bud * 100)) : 0;
+  const liste = pbBest(J), aus = pbAus(J), bud = pbBud(J);
+  const brutto = pbBrutto(aus), rest = bud - brutto;
+  const pct = bud > 0 ? Math.min(100, Math.round(brutto / bud * 100)) : 0;
   const lief = {};
   liste.forEach(b => { const k = b.lief || "übrige"; lief[k] = (lief[k] || 0) + pbSumme(b); });
   app.innerHTML = `<section class="hero"><h1>Bestellungen PSA</h1><p>Artikel, Bestellungen und Budget der persönlichen Ausrüstung.</p></section>
     <div class="wyr">${pbJahre().map(y => `<button class="${y === J ? "on" : ""}" data-j="${y}">${y}</button>`).join("")}</div>
     <div class="pbbud">
-      <div class="wform"><label class="wf"><span>Budget ${J} in CHF</span><input id="pb-bud" inputmode="decimal" placeholder="0.00" value="${bud ? esc(pbChf(bud)) : ""}"></label></div>
+      <div class="wform">
+        <label class="wf"><span>Budget ${J} in CHF (inkl. MwSt.)</span><input id="pb-bud" inputmode="decimal" placeholder="0.00" value="${bud ? esc(pbChf(bud)) : ""}"></label>
+        <label class="wf"><span>MwSt.-Satz in %</span><input id="pb-mw" inputmode="decimal" value="${esc(PB.mwst == null || PB.mwst === "" ? "8.1" : PB.mwst)}"></label>
+      </div>
       <div class="pbzahlen">
-        <div><em>Bestellt</em><b>${pbChf(aus)}</b></div>
+        <div><em>Bestellt exkl.</em><b>${pbChf(aus)}</b></div>
+        <div><em>MwSt. ${esc(pbSatz())} %</em><b>${pbChf(brutto - aus)}</b></div>
+        <div><em>Total inkl.</em><b>${pbChf(brutto)}</b></div>
         <div><em>Restbudget</em><b class="${bud && rest < 0 ? "rot" : "gruen"}">${bud ? pbChf(rest) : "–"}</b></div>
       </div>
       <div class="pbbar"><i style="width:${pct}%" class="${rest < 0 ? "rot" : ""}"></i></div>
-      <p class="foot">${bud ? pct + " % des Budgets ausgegeben · " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") : "Trage oben das Jahresbudget ein, dann rechnet die App das Restbudget."}</p>
+      <p class="foot">${bud ? pct + " % des Budgets ausgegeben · " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") : "Trage oben das Jahresbudget ein, dann rechnet die App das Restbudget."}<br>Artikelpreise sind exkl. MwSt., das Budget wird inkl. MwSt. gerechnet.</p>
     </div>
     <div class="row"><button class="btn primary" id="pb-neu">Bestellung erfassen</button><button class="btn" id="pb-art">Artikel</button></div>
     ${liste.length ? liste.map(b => {
       const a = pbArtGet(b.a);
-      return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc((b.d || "").split("-").reverse().join("."))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)}</em></span></div>`;
+      return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc((b.d || "").split("-").reverse().join("."))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} exkl.</em></span></div>`;
     }).join("") : `<div class="note">Für ${J} ist noch nichts erfasst.</div>`}
-    ${Object.keys(lief).length > 1 ? `<details class="wgrp wyear"><summary><span>Nach Lieferant</span><b>CHF</b></summary>${Object.entries(lief).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="pbrow klein"><span class="pbtxt"><b>${esc(k)}</b></span><span class="pbsum"><b>${pbChf(v)}</b></span></div>`).join("")}</details>` : ""}`;
+    ${Object.keys(lief).length > 1 ? `<details class="wgrp wyear"><summary><span>Nach Lieferant</span><b>CHF exkl.</b></summary>${Object.entries(lief).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="pbrow klein"><span class="pbtxt"><b>${esc(k)}</b></span><span class="pbsum"><b>${pbChf(v)}</b></span></div>`).join("")}</details>` : ""}`;
   nimgFill(app);
   app.querySelectorAll("[data-j]").forEach(b => b.onclick = () => pbView(+b.dataset.j));
   const bf = document.getElementById("pb-bud");
   bf.onchange = () => { PB.bud = PB.bud || {}; const v = parseFloat((bf.value || "").replace(/'/g, "").replace(",", ".")); if (v > 0) PB.bud[String(J)] = Math.round(v * 100) / 100; else delete PB.bud[String(J)]; pbSave(); pbView(J); };
+  const mf = document.getElementById("pb-mw");
+  mf.onchange = () => { const v = parseFloat((mf.value || "").replace(",", ".")); PB.mwst = isNaN(v) || v < 0 ? 8.1 : Math.round(v * 100) / 100; pbSave(); pbView(J); };
   document.getElementById("pb-neu").onclick = () => pbForm(null);
   document.getElementById("pb-art").onclick = () => pbArtView();
   app.querySelectorAll("[data-b]").forEach(r => r.onclick = () => pbForm(r.dataset.b));
@@ -3126,7 +3138,7 @@ function pbForm(id) {
     <div class="wform">
       <label class="wf"><span>Artikel</span><select id="pf-a">${PB.art.map(a => `<option value="${esc(a.id)}"${a.id === d.a ? " selected" : ""}>${esc(a.nm)}${a.lief ? " – " + esc(a.lief) : ""}</option>`).join("")}</select></label>
       <label class="wf"><span>Anzahl</span><input id="pf-n" inputmode="numeric" value="${esc(d.n)}"></label>
-      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+      <label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
       <label class="wf"><span>Datum</span><input id="pf-d" type="date" value="${esc(d.d)}"></label>
       <label class="wf"><span>Bemerkung</span><input id="pf-bem" value="${esc(d.bem || "")}" placeholder="z. B. für Neueintritte"></label>
     </div>
@@ -3135,7 +3147,7 @@ function pbForm(id) {
     ${b ? '<div class="row"><button class="btn ghost" id="pf-del">Löschen</button></div>' : ""}`;
   const q = i => document.getElementById(i);
   const zahl = v => parseFloat(String(v || "").replace(/'/g, "").replace(",", ".")) || 0;
-  const sum = () => { q("pf-sum").innerHTML = `Total <b>CHF ${pbChf((parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value))}</b>`; };
+  const sum = () => { const net = (parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value); q("pf-sum").innerHTML = `Total exkl. MwSt. <b>CHF ${pbChf(net)}</b> · inkl. <b>CHF ${pbChf(pbBrutto(net))}</b>`; };
   q("pf-a").onchange = () => { const a = pbArtGet(q("pf-a").value); if (a && a.pr && !b) q("pf-pr").value = pbChf(a.pr); sum(); };
   q("pf-n").oninput = sum; q("pf-pr").oninput = sum;
   sum();
@@ -3176,7 +3188,7 @@ function pbArtForm(id) {
     <div class="wform">
       <label class="wf"><span>Bezeichnung</span><input id="pa-nm" value="${esc(d.nm)}" placeholder="z. B. Einsatzhose"></label>
       <label class="wf"><span>Lieferant</span><input id="pa-lf" value="${esc(d.lief)}" placeholder="z. B. Hüsler Berufskleidung"></label>
-      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pa-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+      <label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="pa-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
     </div>
     <div class="pbbildbox" id="pa-vor">${pbBild(bild, "pbgross")}</div>
     <div class="row"><label class="btn lesup">Bild wählen<input type="file" accept="image/*" id="pa-img" hidden></label><button class="btn" id="pa-wg">Bild entfernen</button></div>
