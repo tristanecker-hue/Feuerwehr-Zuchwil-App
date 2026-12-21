@@ -1,4 +1,4 @@
-const APP_VERSION = "1.319";
+const APP_VERSION = "1.320";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2986,12 +2986,211 @@ async function wgPdf() {
   return new File([u], (best ? "Bestellung" : "Anfrage") + " Warngilet " + psaDat() + ".pdf", { type: "application/pdf" });
 }
 
+/* ---------- Logistik: Bestellungen PSA mit Artikelstamm und Budget ---------- */
+let PB = (() => { try { const x = JSON.parse(localStorage.getItem("fwz-pbest") || "null"); if (x && typeof x === "object" && x.art) return x; } catch (e) {} return { art: [], best: [], bud: {}, t: 0 }; })();
+let pbT = 0, PBSEEDED = 0;
+function pbSave() {
+  PB.t = Date.now();
+  try { localStorage.setItem("fwz-pbest", JSON.stringify(PB)); } catch (e) {}
+  if (!FWZ.user || !FWZ.setDoc) return;
+  clearTimeout(pbT); pbT = setTimeout(() => { FWZ.setDoc("psa_bestellungen", PB).catch(() => {}); }, 900);
+}
+async function pbPull() {
+  if (!FWZ.user || !FWZ.getDoc) return false;
+  try { const x = await FWZ.getDoc("psa_bestellungen"); if (x && x.art && (x.t || 0) > (PB.t || 0)) { PB = x; try { localStorage.setItem("fwz-pbest", JSON.stringify(x)); } catch (e) {} return true; } } catch (e) {}
+  return false;
+}
+const pbId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const pbChf = n => (Math.round((+n || 0) * 100) / 100).toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pbArtGet = id => PB.art.find(a => a.id === id) || null;
+const pbJahr = b => (b.d || "").slice(0, 4) || String(new Date().getFullYear());
+const pbSumme = b => (+b.n || 0) * (+b.pr || 0);
+const pbBest = j => PB.best.filter(b => pbJahr(b) === String(j)).sort((a, b) => (b.d || "").localeCompare(a.d || ""));
+const pbAus = j => pbBest(j).reduce((s, b) => s + pbSumme(b), 0);
+const pbBud = j => +(PB.bud || {})[String(j)] || 0;
+const pbJahre = () => {
+  const now = new Date().getFullYear(), s = new Set([now, now + 1]);
+  PB.best.forEach(b => s.add(+pbJahr(b)));
+  Object.keys(PB.bud || {}).forEach(j => s.add(+j));
+  return [...s].filter(j => j > 2000).sort((a, b) => b - a);
+};
+
+/* Artikelstamm beim ersten Öffnen aus den bestehenden Bestellformularen füllen */
+async function pbSeed() {
+  if (PBSEEDED || PB.art.length) return false;
+  PBSEEDED = 1;
+  const add = (nm, lief, pr, img) => PB.art.push({ id: pbId(), nm, lief, pr: Math.round((+pr || 0) * 100) / 100, img: img || "" });
+  try { await bsSeedLoad(); } catch (e) {}
+  const B = BSEED || {};
+  add("Namensschild-Klett " + (B.g1 || "120 mm × 20 mm"), "Nähatelier Zopfi", 0, "psa-m20.jpg");
+  add("Namensschild-Klett " + (B.g2 || "120 mm × 25 mm"), "Nähatelier Zopfi", 0, "psa-m25.jpg");
+  const alt = HK;
+  for (const k of Object.keys(HART)) {
+    HK = k;
+    let sd = null;
+    try { sd = await hoSeed(); } catch (e) {}
+    if (sd) add(sd.art || HART[k].name, "Hüsler Berufskleidung", sd.preis, "");
+  }
+  HK = alt;
+  try {
+    const G = await gSeed();
+    if (G) (G.var || []).forEach(([v, nm]) => add("Gradabzeichen " + nm, "Innostick GmbH", (G.preis || {})[v], "grad/" + v + (v === "g" ? 2 : 1) + ".jpg"));
+  } catch (e) {}
+  try {
+    const S = await wgSeed();
+    if (S) {
+      const voll = (S.pos || []).reduce((s, [k]) => s + (+(S.preis || {})[k] || 0), 0);
+      add((S.art || "Warngilet") + " komplett", "Gallus Hautle AG", voll, S.bild || "hautle/weste.jpg");
+    }
+  } catch (e) {}
+  if (PB.art.length) { pbSave(); return true; }
+  return false;
+}
+
+const pbBild = (a, cls) => a && (a.iu || a.img)
+  ? `<img class="${cls || "pbth"}"${a.iu ? ` data-ref="${esc(a.iu)}"` : ` src="${esc(a.img)}"`} alt="" loading="lazy" onerror="this.removeAttribute('src');this.classList.add('leer')">`
+  : `<span class="${cls || "pbth"} leer"></span>`;
+
+function pbView(j) {
+  state.mod = null; state.sub = null; state.view = "pbest"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const now = new Date().getFullYear();
+  const J = +(j || state.pbj || now);
+  state.pbj = J;
+  const liste = pbBest(J), aus = pbAus(J), bud = pbBud(J), rest = bud - aus;
+  const pct = bud > 0 ? Math.min(100, Math.round(aus / bud * 100)) : 0;
+  const lief = {};
+  liste.forEach(b => { const k = b.lief || "übrige"; lief[k] = (lief[k] || 0) + pbSumme(b); });
+  app.innerHTML = `<section class="hero"><h1>Bestellungen PSA</h1><p>Artikel, Bestellungen und Budget der persönlichen Ausrüstung.</p></section>
+    <div class="wyr">${pbJahre().map(y => `<button class="${y === J ? "on" : ""}" data-j="${y}">${y}</button>`).join("")}</div>
+    <div class="pbbud">
+      <div class="wform"><label class="wf"><span>Budget ${J} in CHF</span><input id="pb-bud" inputmode="decimal" placeholder="0.00" value="${bud ? esc(pbChf(bud)) : ""}"></label></div>
+      <div class="pbzahlen">
+        <div><em>Bestellt</em><b>${pbChf(aus)}</b></div>
+        <div><em>Restbudget</em><b class="${bud && rest < 0 ? "rot" : "gruen"}">${bud ? pbChf(rest) : "–"}</b></div>
+      </div>
+      <div class="pbbar"><i style="width:${pct}%" class="${rest < 0 ? "rot" : ""}"></i></div>
+      <p class="foot">${bud ? pct + " % des Budgets ausgegeben · " + liste.length + (liste.length === 1 ? " Bestellung" : " Bestellungen") : "Trage oben das Jahresbudget ein, dann rechnet die App das Restbudget."}</p>
+    </div>
+    <div class="row"><button class="btn primary" id="pb-neu">Bestellung erfassen</button><button class="btn" id="pb-art">Artikel</button></div>
+    ${liste.length ? liste.map(b => {
+      const a = pbArtGet(b.a);
+      return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc((b.d || "").split("-").reverse().join("."))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)}</em></span></div>`;
+    }).join("") : `<div class="note">Für ${J} ist noch nichts erfasst.</div>`}
+    ${Object.keys(lief).length > 1 ? `<details class="wgrp wyear"><summary><span>Nach Lieferant</span><b>CHF</b></summary>${Object.entries(lief).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="pbrow klein"><span class="pbtxt"><b>${esc(k)}</b></span><span class="pbsum"><b>${pbChf(v)}</b></span></div>`).join("")}</details>` : ""}`;
+  nimgFill(app);
+  app.querySelectorAll("[data-j]").forEach(b => b.onclick = () => pbView(+b.dataset.j));
+  const bf = document.getElementById("pb-bud");
+  bf.onchange = () => { PB.bud = PB.bud || {}; const v = parseFloat((bf.value || "").replace(/'/g, "").replace(",", ".")); if (v > 0) PB.bud[String(J)] = Math.round(v * 100) / 100; else delete PB.bud[String(J)]; pbSave(); pbView(J); };
+  document.getElementById("pb-neu").onclick = () => pbForm(null);
+  document.getElementById("pb-art").onclick = () => pbArtView();
+  app.querySelectorAll("[data-b]").forEach(r => r.onclick = () => pbForm(r.dataset.b));
+  if (!PB.art.length) pbSeed().then(ok => { if (ok && state.view === "pbest") pbView(J); });
+  pbPull().then(ok => { if (ok && state.view === "pbest") pbView(J); });
+  window.scrollTo(0, 0);
+}
+
+function pbForm(id) {
+  state.view = "pbform"; backBtn.hidden = false;
+  const b = id ? PB.best.find(x => x.id === id) : null;
+  const heute = new Date().toISOString().slice(0, 10);
+  const d = b || { a: (PB.art[0] || {}).id || "", n: 1, pr: (PB.art[0] || {}).pr || 0, d: state.pbj && state.pbj !== new Date().getFullYear() ? state.pbj + heute.slice(4) : heute, bem: "" };
+  app.innerHTML = `<section class="hero"><h1>${b ? "Bestellung ändern" : "Bestellung erfassen"}</h1><p>Artikel wählen, Anzahl und Preis erfassen.</p></section>
+    <div class="wform">
+      <label class="wf"><span>Artikel</span><select id="pf-a">${PB.art.map(a => `<option value="${esc(a.id)}"${a.id === d.a ? " selected" : ""}>${esc(a.nm)}${a.lief ? " – " + esc(a.lief) : ""}</option>`).join("")}</select></label>
+      <label class="wf"><span>Anzahl</span><input id="pf-n" inputmode="numeric" value="${esc(d.n)}"></label>
+      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+      <label class="wf"><span>Datum</span><input id="pf-d" type="date" value="${esc(d.d)}"></label>
+      <label class="wf"><span>Bemerkung</span><input id="pf-bem" value="${esc(d.bem || "")}" placeholder="z. B. für Neueintritte"></label>
+    </div>
+    <div class="note" id="pf-sum"></div>
+    <div class="row"><button class="btn primary" id="pf-s">Speichern</button><button class="btn" id="pf-c">Abbrechen</button></div>
+    ${b ? '<div class="row"><button class="btn ghost" id="pf-del">Löschen</button></div>' : ""}`;
+  const q = i => document.getElementById(i);
+  const zahl = v => parseFloat(String(v || "").replace(/'/g, "").replace(",", ".")) || 0;
+  const sum = () => { q("pf-sum").innerHTML = `Total <b>CHF ${pbChf((parseInt(q("pf-n").value, 10) || 0) * zahl(q("pf-pr").value))}</b>`; };
+  q("pf-a").onchange = () => { const a = pbArtGet(q("pf-a").value); if (a && a.pr && !b) q("pf-pr").value = pbChf(a.pr); sum(); };
+  q("pf-n").oninput = sum; q("pf-pr").oninput = sum;
+  sum();
+  q("pf-c").onclick = () => pbView();
+  if (b) q("pf-del").onclick = () => { if (!confirm("Diese Bestellung löschen?")) return; PB.best = PB.best.filter(x => x.id !== b.id); pbSave(); pbView(); };
+  q("pf-s").onclick = () => {
+    const a = pbArtGet(q("pf-a").value);
+    const n = parseInt(q("pf-n").value, 10) || 0, pr = zahl(q("pf-pr").value), dat = q("pf-d").value || heute;
+    if (!a) { alert("Erfasse zuerst einen Artikel."); return; }
+    if (!n) { alert("Trage eine Anzahl ein."); return; }
+    const neu = { id: b ? b.id : pbId(), a: a.id, nm: a.nm, lief: a.lief || "", img: a.img || "", iu: a.iu || "", n, pr, d: dat, bem: q("pf-bem").value.trim() };
+    if (b) PB.best = PB.best.map(x => x.id === b.id ? neu : x); else PB.best.push(neu);
+    pbSave();
+    state.pbj = +dat.slice(0, 4);
+    pbView(state.pbj);
+  };
+  window.scrollTo(0, 0);
+}
+
+function pbArtView() {
+  state.view = "pbart"; backBtn.hidden = false;
+  const zahl = {};
+  PB.best.forEach(b => { zahl[b.a] = (zahl[b.a] || 0) + (+b.n || 0); });
+  app.innerHTML = `<section class="hero"><h1>Artikel</h1><p>Artikelstamm der PSA: Bezeichnung, Lieferant, Preis und Bild.</p></section>
+    <div class="row"><button class="btn primary" id="pa-neu">Artikel erfassen</button></div>
+    ${PB.art.length ? PB.art.map(a => `<div class="pbrow" data-a="${esc(a.id)}">${pbBild(a)}<span class="pbtxt"><b>${esc(a.nm)}</b><em>${esc(a.lief || "ohne Lieferant")}${zahl[a.id] ? " · bisher " + zahl[a.id] + " Stk. bestellt" : ""}</em></span><span class="pbsum"><b>${a.pr ? pbChf(a.pr) : "–"}</b></span></div>`).join("") : '<div class="note">Noch keine Artikel erfasst.</div>'}`;
+  nimgFill(app);
+  document.getElementById("pa-neu").onclick = () => pbArtForm(null);
+  app.querySelectorAll("[data-a]").forEach(r => r.onclick = () => pbArtForm(r.dataset.a));
+  window.scrollTo(0, 0);
+}
+
+function pbArtForm(id) {
+  state.view = "pbartform"; backBtn.hidden = false;
+  const a = id ? pbArtGet(id) : null, d = a || { nm: "", lief: "", pr: 0, img: "", iu: "" };
+  let bild = { img: d.img || "", iu: d.iu || "" };
+  app.innerHTML = `<section class="hero"><h1>${a ? "Artikel ändern" : "Artikel erfassen"}</h1><p>Bezeichnung, Lieferant, Preis und ein Bild.</p></section>
+    <div class="wform">
+      <label class="wf"><span>Bezeichnung</span><input id="pa-nm" value="${esc(d.nm)}" placeholder="z. B. Einsatzhose"></label>
+      <label class="wf"><span>Lieferant</span><input id="pa-lf" value="${esc(d.lief)}" placeholder="z. B. Hüsler Berufskleidung"></label>
+      <label class="wf"><span>Preis pro Stück in CHF</span><input id="pa-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
+    </div>
+    <div class="pbbildbox" id="pa-vor">${pbBild(bild, "pbgross")}</div>
+    <div class="row"><label class="btn lesup">Bild wählen<input type="file" accept="image/*" id="pa-img" hidden></label><button class="btn" id="pa-wg">Bild entfernen</button></div>
+    <div class="note" id="pa-m" hidden></div>
+    <div class="row"><button class="btn primary" id="pa-s">Speichern</button><button class="btn" id="pa-c">Abbrechen</button></div>
+    ${a ? '<div class="row"><button class="btn ghost" id="pa-del">Löschen</button></div>' : ""}`;
+  nimgFill(app);
+  const q = i => document.getElementById(i), msg = q("pa-m"), say = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const zeig = () => { q("pa-vor").innerHTML = pbBild(bild, "pbgross"); nimgFill(app); };
+  q("pa-img").onchange = async e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    say("Bild wird gespeichert …");
+    try { const dataUrl = await imgShrink(f, 900, .72); bild = { img: "", iu: await nimgPut(dataUrl) }; zeig(); say(""); }
+    catch (err) { say("Das Bild konnte nicht gespeichert werden."); }
+  };
+  q("pa-wg").onclick = () => { bild = { img: "", iu: "" }; zeig(); };
+  q("pa-c").onclick = () => pbArtView();
+  if (a) q("pa-del").onclick = () => {
+    const benutzt = PB.best.filter(b => b.a === a.id).length;
+    if (!confirm("«" + a.nm + "» löschen?" + (benutzt ? "\n\nDie " + benutzt + " erfassten Bestellungen bleiben bestehen." : ""))) return;
+    PB.art = PB.art.filter(x => x.id !== a.id); pbSave(); pbArtView();
+  };
+  q("pa-s").onclick = () => {
+    const nm = q("pa-nm").value.trim();
+    if (!nm) { alert("Trage eine Bezeichnung ein."); return; }
+    const pr = parseFloat((q("pa-pr").value || "").replace(/'/g, "").replace(",", ".")) || 0;
+    const neu = { id: a ? a.id : pbId(), nm, lief: q("pa-lf").value.trim(), pr: Math.round(pr * 100) / 100, img: bild.img, iu: bild.iu };
+    if (a) PB.art = PB.art.map(x => x.id === a.id ? neu : x); else PB.art.push(neu);
+    pbSave(); pbArtView();
+  };
+  window.scrollTo(0, 0);
+}
+
 function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
+  document.getElementById("psa-best").onclick = () => pbView();
   document.getElementById("psa-hus").onclick = () => husView();
   document.getElementById("psa-inno").onclick = () => innoView();
   document.getElementById("psa-haut").onclick = () => hautView();
@@ -4311,7 +4510,7 @@ async function lektionen(m, el) {
 
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
-  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
+  if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "pbest") return psaView(); if (state.view === "pbart") return pbView(); if (state.view === "pbform") return pbView(); if (state.view === "pbartform") return pbArtView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
   if (state.view === "ho") return husView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
