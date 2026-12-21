@@ -1,4 +1,4 @@
-const APP_VERSION = "1.324";
+const APP_VERSION = "1.326";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3030,19 +3030,21 @@ const PB_KAT = [
   { k: "statikseil", nm: "Polyamid Statikseil 20 m, 10.7 mm", lief: "Feuerwehr Zentrallager", pr: 29.17, img: "psa/statikseil.jpg" },
   { k: "karabiner", nm: "Sicherheits-Karabinerhaken 112 mm Twist", lief: "Feuerwehr Zentrallager", pr: 8.44, img: "psa/karabiner.jpg" },
   { k: "stiefel-haix", nm: "Schnür-Lederstiefel HAIX Fire Eagle 3.0 One Touch", lief: "Feuerwehr Zentrallager", pr: 163.15, img: "psa/stiefel-haix.jpg" },
-  { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" }
+  { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" },
+  { k: "tshirt", nm: "T-Shirt Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
+  { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" }
 ];
 const PB_IMP = [
-  { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL · Bestellung 20261221-7050-354" },
-  { k: "7050-354-002", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 11 = XXL · Bestellung 20261221-7050-354" },
-  { k: "7050-354-003", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 10 = XL · Bestellung 20261221-7050-354" },
-  { k: "7050-354-004", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 9 = L · Bestellung 20261221-7050-354" },
-  { k: "7050-354-005", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 8 = M · Bestellung 20261221-7050-354" },
-  { k: "7050-354-006", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 42 (UK 8) · Bestellung 20261221-7050-354" },
-  { k: "7050-354-007", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 43 (UK 9) · Bestellung 20261221-7050-354" },
-  { k: "7050-354-008", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 44 (UK 9 1/2) · Bestellung 20261221-7050-354" },
-  { k: "7050-354-009", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 45 (UK 10) · Bestellung 20261221-7050-354" },
-  { k: "7050-354-010", a: "helm-heros", n: 6, pr: 259.08, d: "2026-12-21", bem: "1 × Offizier, 5 × Mannschaft, Kadermarkierung · Bestellung 20261221-7050-354" }
+  { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
+  { k: "7050-354-002", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 11 = XXL", bnr: "20261221-7050-354" },
+  { k: "7050-354-003", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 10 = XL", bnr: "20261221-7050-354" },
+  { k: "7050-354-004", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 9 = L", bnr: "20261221-7050-354" },
+  { k: "7050-354-005", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 8 = M", bnr: "20261221-7050-354" },
+  { k: "7050-354-006", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 42 (UK 8)", bnr: "20261221-7050-354" },
+  { k: "7050-354-007", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 43 (UK 9)", bnr: "20261221-7050-354" },
+  { k: "7050-354-008", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 44 (UK 9 1/2)", bnr: "20261221-7050-354" },
+  { k: "7050-354-009", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 45 (UK 10)", bnr: "20261221-7050-354" },
+  { k: "7050-354-010", a: "helm-heros", n: 6, pr: 259.08, d: "2026-12-21", bem: "1 × Offizier, 5 × Mannschaft, Kadermarkierung", bnr: "20261221-7050-354" }
 ];
 function pbKat() {
   PB.kat = PB.kat || [];
@@ -3053,13 +3055,21 @@ function pbKat() {
     if (!PB.art.some(a => a.k === k.k || a.nm === k.nm)) { PB.art.push({ id: pbId(), k: k.k, nm: k.nm, lief: k.lief, pr: k.pr, img: k.img }); neu++; }
   });
   PB.art.forEach(a => { if (!a.k || a.lief) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.lief) { a.lief = k.lief; neu++; } });
+  PB.best.forEach(b => {
+    if (b.bnr) return;
+    const m = /\s*·?\s*Bestellung\s+([0-9]{8}-[0-9]{3,5}-[0-9]+)/.exec(b.bem || "");
+    if (!m) return;
+    b.bnr = m[1];
+    b.bem = (b.bem || "").replace(m[0], "").trim();
+    neu++;
+  });
   PB.imp = PB.imp || [];
   PB_IMP.forEach(o => {
     if (PB.imp.indexOf(o.k) >= 0) return;
     PB.imp.push(o.k);
     const a = PB.art.find(x => x.k === o.a) || null;
     const kat = PB_KAT.find(x => x.k === o.a) || {};
-    PB.best.push({ id: pbId(), a: a ? a.id : "", nm: a ? a.nm : (kat.nm || "Artikel"), lief: (a ? a.lief : kat.lief) || "", img: (a ? a.img : kat.img) || "", iu: (a && a.iu) || "", n: o.n, pr: o.pr, d: o.d, bem: o.bem });
+    PB.best.push({ id: pbId(), a: a ? a.id : "", nm: a ? a.nm : (kat.nm || "Artikel"), lief: (a ? a.lief : kat.lief) || "", img: (a ? a.img : kat.img) || "", iu: (a && a.iu) || "", n: o.n, pr: o.pr, d: o.d, bem: o.bem, bnr: o.bnr || "" });
     neu++;
   });
   if (neu) pbSave();
@@ -3167,27 +3177,94 @@ function pbDoc() {
   return D;
 }
 /* Eine einzelne Bestellung */
-async function pbPdf1(b) {
+async function pbPdfBest(lines) {
   await ciSeed(); await bsImgs();
-  const a = pbArtGet(b.a), bild = await pbImgPdf(a || b);
+  const g = (lines || []).slice();
+  if (!g.length) throw new Error("leer");
+  const bilder = [];
+  for (const b of g) bilder.push(await pbImgPdf(pbArtGet(b.a) || b));
   const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, TOTBG, LINE } = D;
-  let y = D.kopf("Bestellung " + (b.nm || (a ? a.nm : "Artikel")));
-  const net = pbSumme(b), br = pbBrutto(net);
-  const zeilen = [["Artikel", b.nm || (a ? a.nm : "")], ["Lieferant", b.lief || "–"], ["Datum", (b.d || "").split("-").reverse().join(".")], ["Bemerkung", b.bem || "–"]];
-  const bh = 14 + zeilen.length * 15 + 8;
+  const net = g.reduce((su, b) => su + pbSumme(b), 0), br = pbBrutto(net);
+  const bnr = g[0].bnr || "", lief = [...new Set(g.map(b => b.lief).filter(Boolean))].join(", ");
+  let y = D.kopf(g.length > 1 ? "Bestellung vom " + pbDat(g[0].d) : "Bestellung " + (g[0].nm || "PSA"));
+  const kopfz = [["Lieferant", lief || "–"], ["Datum", pbDat(g[0].d)]];
+  if (bnr) kopfz.push(["Bestellnummer", bnr]);
+  if (g.length === 1 && g[0].bem) kopfz.push(["Bemerkung", g[0].bem]);
+  const bh = 14 + kopfz.length * 15 + 8;
   D.rect(M, y - bh, TW, bh, BOX);
-  zeilen.forEach(([k, v], i) => { D.txt(k, M + 10, y - 20 - i * 15, 9, true, RED); D.txt(v, M + 110, y - 20 - i * 15, 9, false, TXT); });
+  kopfz.forEach(([k, v], i) => { D.txt(k, M + 10, y - 20 - i * 15, 9, true, RED); D.txt(v, M + 120, y - 20 - i * 15, 9, false, TXT); });
   y -= bh + 16;
-  if (bild && bild.w) { const h = D.img(bild, M, y - Math.min(150, 150 * bild.h / bild.w), Math.min(150, 150 * bild.w / bild.h)); y -= Math.min(150, 150 * bild.h / bild.w) + 16; }
+  const kopf = () => {
+    D.rect(M, y - 15, TW, 15, RED);
+    [["Pos.", 8], ["Artikel", 70], ["Anzahl", 290], ["Stückpreis", 335]].forEach(([t, dx]) => D.txt(t, M + dx, y - 10.5, 8, true, "1 1 1"));
+    D.txtR("Betrag exkl.", M + TW - 8, y - 10.5, 8, true, "1 1 1");
+    y -= 15;
+  };
   D.rect(M, y - 16, TW, 16, DARK);
-  D.txt("Position", M + 8, y - 11.5, 9, true, "1 1 1");
-  D.txtR("Betrag", M + TW - 8, y - 11.5, 9, true, "1 1 1");
-  y -= 16;
-  const zl = (t, v, tot) => { if (tot) D.rect(M, y - 17, TW, 17, TOTBG); D.txt(t, M + 8, y - 12, 9, !!tot, tot ? RED : TXT); D.txtR(v, M + TW - 8, y - 12, 9, !!tot, tot ? RED : TXT); y -= 17; D.line(M, y, M + TW, y, tot ? RED : LINE, tot ? 1 : .5); };
-  zl(b.n + " × CHF " + pbChf(b.pr) + " (exkl. MwSt.)", pbChf(net));
+  D.txt(g.length > 1 ? "Positionen" : "Position", M + 8, y - 11.5, 9, true, "1 1 1");
+  y -= 20;
+  kopf();
+  g.forEach((b, i) => {
+    const nm = D.wrap(b.nm || "Artikel", 8.5, false, 210), bem = b.bem ? D.wrap(b.bem, 7.5, false, 210) : [];
+    const im = bilder[i], ih = im && im.w ? 26 : 0;
+    const h = Math.max(ih + 8, nm.length * 10 + bem.length * 9 + 10);
+    if (y - h < 95) { D.newPage(); D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W); y = CI_TITEL_Y + 10; kopf(); }
+    D.txt(String(i + 1).padStart(3, "0"), M + 8, y - 13, 8.5, false, GREY);
+    if (im && im.w) D.img(im, M + 38, y - h + 4, Math.min(24, 24 * im.w / im.h));
+    nm.forEach((t, j) => D.txt(t, M + 70, y - 13 - j * 10, 8.5, false, TXT));
+    bem.forEach((t, j) => D.txt(t, M + 70, y - 13 - nm.length * 10 - j * 9, 7.5, false, GREY));
+    D.txt(String(b.n), M + 296, y - 13, 8.5, false, TXT);
+    D.txt(pbChf(b.pr), M + 335, y - 13, 8.5, false, TXT);
+    D.txtR(pbChf(pbSumme(b)), M + TW - 8, y - 13, 8.5, false, TXT);
+    y -= h;
+    D.line(M, y, M + TW, y, LINE, .5);
+  });
+  const zl = (t, v, tot) => { if (y - 18 < 80) { D.newPage(); D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W); y = CI_TITEL_Y + 10; } if (tot) D.rect(M, y - 18, TW, 18, TOTBG); D.txt(t, M + 8, y - 12.5, 9, !!tot, tot ? RED : TXT); D.txtR(v, M + TW - 8, y - 12.5, 9, !!tot, tot ? RED : TXT); y -= 18; D.line(M, y, M + TW, y, tot ? RED : LINE, tot ? 1 : .5); };
+  zl("Total exkl. MwSt.", pbChf(net));
   zl("MwSt. " + pbSatz() + " %", pbChf(br - net));
   zl("Total inkl. MwSt.", pbChf(br), true);
-  return D.fertig("Bestellung " + (b.nm || "PSA").replace(/[^\wÄÖÜäöü ().-]/g, "") + " " + (b.d || psaDat()) + ".pdf");
+  const name = g.length > 1
+    ? "Bestellung " + (bnr || pbDat(g[0].d).replace(/\./g, "-")) + ".pdf"
+    : "Bestellung " + (g[0].nm || "PSA").replace(/[^\wÄÖÜäöü ().-]/g, "") + " " + (g[0].d || psaDat()) + ".pdf";
+  return D.fertig(name);
+}
+const pbPdf1 = b => pbPdfBest(b.bnr ? PB.best.filter(x => x.bnr === b.bnr) : [b]);
+/* Kleiderkatalog: alle Artikel mit Bild */
+async function pbPdfKat() {
+  await ciSeed(); await bsImgs();
+  const arts = PB.art.slice();
+  const bilder = [];
+  for (const a of arts) bilder.push(await pbImgPdf(a));
+  const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, LINE } = D;
+  let y = D.kopf("Kleiderkatalog PSA");
+  D.txt(arts.length + " Artikel · Preise exkl. MwSt.", M, y - 2, 9, false, GREY);
+  y -= 20;
+  const GAP = 14, CW = (TW - GAP) / 2, CH = 104;
+  let sp = 0;
+  const neueSeite = () => { D.newPage(); D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W); y = CI_TITEL_Y + 6; sp = 0; };
+  arts.forEach((a, i) => {
+    if (sp === 0 && y - CH < 95) neueSeite();
+    const x = M + sp * (CW + GAP);
+    D.rect(x, y - CH, CW, CH, BOX);
+    const im = bilder[i];
+    if (im && im.w) {
+      const bw = Math.min(82, 82 * im.w / im.h * (im.h / im.w > 1 ? 1 : 1));
+      const k = Math.min(82 / im.w, 72 / im.h), w2 = im.w * k, h2 = im.h * k;
+      D.img(im, x + 10 + (82 - w2) / 2, y - CH / 2 - h2 / 2, w2);
+    } else {
+      D.rect(x + 10, y - CH / 2 - 36, 82, 72, "0.91 0.90 0.89");
+      D.txt("kein Bild", x + 10 + 41 - D.wid("kein Bild", 7, false) / 2, y - CH / 2 - 3, 7, false, GREY);
+    }
+    const tx = x + 102, tw = CW - 112;
+    const nm = D.wrap(a.nm || "", 8.5, true, tw).slice(0, 4);
+    nm.forEach((t, j) => D.txt(t, tx, y - 20 - j * 10, 8.5, true, TXT));
+    let ty = y - 20 - nm.length * 10 - 2;
+    D.wrap(a.lief || "ohne Lieferant", 7.5, false, tw).slice(0, 2).forEach((t, j) => D.txt(t, tx, ty - j * 9, 7.5, false, GREY));
+    D.txt(a.pr ? "CHF " + pbChf(a.pr) : "Preis offen", tx, y - CH + 12, 9, true, RED);
+    sp = sp ? 0 : 1;
+    if (sp === 0) y -= CH + GAP;
+  });
+  return D.fertig("Kleiderkatalog PSA " + psaDat() + ".pdf");
 }
 /* Alle Bestellungen eines Jahres */
 async function pbPdfJahr(J) {
@@ -3212,10 +3289,11 @@ async function pbPdfJahr(J) {
   kopf();
   if (!liste.length) { D.txt("Für " + J + " ist nichts erfasst.", M + 8, y - 14, 9, false, GREY); y -= 20; }
   liste.forEach(b => {
-    const nm = D.wrap(b.nm || "Artikel", 8.5, false, 225), h = Math.max(17, nm.length * 10 + 7);
+    const nm = D.wrap(b.nm || "Artikel", 8.5, false, 225), h = Math.max(17, nm.length * 10 + (b.bnr ? 9 : 0) + 7);
     if (y - h < 95) { D.newPage(); D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W); y = CI_TITEL_Y + 10; kopf(); }
     D.txt((b.d || "").split("-").reverse().join("."), M + 8, y - 12, 8.5, false, GREY);
     nm.forEach((t, i) => D.txt(t, M + 70, y - 12 - i * 10, 8.5, false, TXT));
+    if (b.bnr) D.txt("Nr. " + b.bnr, M + 70, y - 12 - nm.length * 10, 7, false, GREY);
     D.txt(String(b.n), M + 306, y - 12, 8.5, false, TXT);
     D.txt(pbChf(b.pr), M + 345, y - 12, 8.5, false, TXT);
     D.txtR(pbChf(pbSumme(b)), M + TW - 8, y - 12, 8.5, false, TXT);
@@ -3246,6 +3324,34 @@ function pbTeil(f, say) {
   if (!f) { if (say) say("Das PDF wird gerade erstellt, bitte gleich nochmals tippen."); return; }
   if (!(navigator.canShare && navigator.canShare({ files: [f] }))) { if (say) say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
   navigator.share({ files: [f] }).then(() => say && say("")).catch(e => { if (e && e.name !== "AbortError" && say) say("Teilen nicht möglich."); });
+}
+
+const pbDat = d => (d || "").split("-").reverse().join(".");
+/* Eine Zeile; Positionen mit gleicher Bestellnummer kommen als aufklappbare Bestellung */
+function pbZeile(b) {
+  const a = pbArtGet(b.a);
+  return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc(pbDat(b.d))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} exkl.</em></span></div>`;
+}
+function pbBloecke(liste) {
+  const grp = {}, reihe = [];
+  liste.forEach(b => {
+    if (!b.bnr) { reihe.push({ d: b.d || "", html: pbZeile(b) }); return; }
+    if (!grp[b.bnr]) { grp[b.bnr] = []; reihe.push({ d: b.d || "", bnr: b.bnr }); }
+    grp[b.bnr].push(b);
+  });
+  return reihe.map(r => {
+    if (!r.bnr) return r.html;
+    const g = grp[r.bnr], net = g.reduce((su, b) => su + pbSumme(b), 0), br = pbBrutto(net);
+    const lief = [...new Set(g.map(b => b.lief).filter(Boolean))].join(", ");
+    const stk = g.reduce((su, b) => su + (+b.n || 0), 0);
+    return `<details class="pbgrp" data-grp="${esc(r.bnr)}">
+      <summary><span class="pbtxt"><b>Bestellung vom ${esc(pbDat(g[0].d))}</b><em>${lief ? esc(lief) + " · " : ""}${g.length} Positionen · ${stk} Stück · Nr. ${esc(r.bnr)}</em></span><span class="pbsum"><b>${pbChf(net)}</b><em>exkl. MwSt.</em></span></summary>
+      ${g.map(pbZeile).join("")}
+      <div class="pbgfoot"><span>MwSt. ${esc(pbSatz())} %</span><b>${pbChf(br - net)}</b></div>
+      <div class="pbgfoot tot"><span>Total inkl. MwSt.</span><b>${pbChf(br)}</b></div>
+      <div class="row"><button class="btn" data-gpdf="${esc(r.bnr)}">PDF der Bestellung</button></div>
+    </details>`;
+  }).join("");
 }
 
 function pbView(j) {
@@ -3279,10 +3385,7 @@ function pbView(j) {
     <div class="row"><button class="btn primary" id="pb-neu">Bestellung erfassen</button><button class="btn" id="pb-art">Artikel</button></div>
     <div class="row"><button class="btn" id="pb-pdf">PDF ${J}</button><button class="btn" id="pb-share">Teilen</button></div>
     <div class="note" id="pb-msg" hidden></div>
-    ${liste.length ? liste.map(b => {
-      const a = pbArtGet(b.a);
-      return `<div class="pbrow" data-b="${esc(b.id)}">${pbBild(a || b)}<span class="pbtxt"><b>${esc(b.nm || (a ? a.nm : "Artikel"))}</b><em>${esc((b.d || "").split("-").reverse().join("."))}${b.lief ? " · " + esc(b.lief) : ""}${b.bem ? " · " + esc(b.bem) : ""}</em></span><span class="pbsum"><b>${pbChf(pbSumme(b))}</b><em>${b.n} × ${pbChf(b.pr)} exkl.</em></span></div>`;
-    }).join("") : `<div class="note">Für ${J} ist noch nichts erfasst.</div>`}
+    ${liste.length ? pbBloecke(liste) : `<div class="note">Für ${J} ist noch nichts erfasst.</div>`}
     ${Object.keys(lief).length > 1 ? `<details class="wgrp wyear"><summary><span>Nach Lieferant</span><b>CHF exkl.</b></summary>${Object.entries(lief).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="pbrow klein"><span class="pbtxt"><b>${esc(k)}</b></span><span class="pbsum"><b>${pbChf(v)}</b></span></div>`).join("")}</details>` : ""}`;
   nimgFill(app);
   app.querySelectorAll("[data-j]").forEach(b => b.onclick = () => pbView(+b.dataset.j));
@@ -3313,6 +3416,12 @@ function pbView(j) {
   document.getElementById("pb-share").onclick = () => pbTeil(PBFILE, psay);
   pbBuildJahr(J, 0);
   app.querySelectorAll("[data-b]").forEach(r => r.onclick = () => pbForm(r.dataset.b));
+  app.querySelectorAll("[data-gpdf]").forEach(bt => bt.onclick = async e => {
+    e.stopPropagation();
+    psay("Das PDF wird erstellt …");
+    try { const f = await pbPdfBest(PB.best.filter(x => x.bnr === bt.dataset.gpdf)); psay(""); pbZeig(f, psay); }
+    catch (err) { psay("Das PDF konnte nicht erstellt werden."); }
+  });
   (PB.art.length ? Promise.resolve(false) : pbSeed()).then(() => pbPull()).then(ok => {
     const neu = pbKat();
     if ((ok || neu) && state.view === "pbest") pbView(J);
@@ -3332,7 +3441,8 @@ function pbForm(id, artId) {
       <label class="wf"><span>Anzahl</span><input id="pf-n" inputmode="numeric" value="${esc(d.n)}"></label>
       <label class="wf"><span>Preis pro Stück exkl. MwSt.</span><input id="pf-pr" inputmode="decimal" value="${esc(d.pr ? pbChf(d.pr) : "")}"></label>
       <label class="wf"><span>Datum</span><input id="pf-d" type="date" value="${esc(d.d)}"></label>
-      <label class="wf"><span>Bemerkung</span><input id="pf-bem" value="${esc(d.bem || "")}" placeholder="z. B. für Neueintritte"></label>
+      <label class="wf"><span>Bemerkung</span><input id="pf-bem" value="${esc(d.bem || "")}" placeholder="z. B. Grösse oder für wen"></label>
+      <label class="wf"><span>Bestellnummer (gleiche Nummer = eine Bestellung)</span><input id="pf-bnr" value="${esc(d.bnr || "")}" placeholder="optional"></label>
     </div>
     <div class="note" id="pf-sum"></div>
     <div class="row"><button class="btn primary" id="pf-s">Speichern</button><button class="btn" id="pf-c">Abbrechen</button></div>
@@ -3357,7 +3467,7 @@ function pbForm(id, artId) {
     const n = parseInt(q("pf-n").value, 10) || 0, pr = zahl(q("pf-pr").value), dat = q("pf-d").value || heute;
     if (!a) { alert("Erfasse zuerst einen Artikel."); return; }
     if (!n) { alert("Trage eine Anzahl ein."); return; }
-    const neu = { id: b ? b.id : pbId(), a: a.id, nm: a.nm, lief: a.lief || "", img: a.img || "", iu: a.iu || "", n, pr, d: dat, bem: q("pf-bem").value.trim() };
+    const neu = { id: b ? b.id : pbId(), a: a.id, nm: a.nm, lief: a.lief || "", img: a.img || "", iu: a.iu || "", n, pr, d: dat, bem: q("pf-bem").value.trim(), bnr: q("pf-bnr").value.trim() };
     if (b) PB.best = PB.best.map(x => x.id === b.id ? neu : x); else PB.best.push(neu);
     pbSave();
     state.pbj = +dat.slice(0, 4);
@@ -3371,10 +3481,16 @@ function pbArtView() {
   const zahl = {};
   PB.best.forEach(b => { zahl[b.a] = (zahl[b.a] || 0) + (+b.n || 0); });
   app.innerHTML = `<section class="hero"><h1>Artikel</h1><p>Artikelstamm der PSA: Bezeichnung, Lieferant, Preis und Bild.</p></section>
-    <div class="row"><button class="btn primary" id="pa-neu">Artikel erfassen</button></div>
+    <div class="row"><button class="btn primary" id="pa-neu">Artikel erfassen</button><button class="btn" id="pa-kat">Katalog als PDF</button></div>
+    <div class="note" id="pa-kmsg" hidden></div>
     ${PB.art.length ? PB.art.map(a => `<div class="pbrow mitbtn"><span class="pbklick" data-a="${esc(a.id)}">${pbBild(a)}<span class="pbtxt"><b>${esc(a.nm)}</b><em>${esc(a.lief || "ohne Lieferant")}${a.pr ? " · CHF " + pbChf(a.pr) : ""}${zahl[a.id] ? " · bisher " + zahl[a.id] + " Stk." : ""}</em></span></span><button class="btn pbbest" data-ab="${esc(a.id)}">Bestellen</button></div>`).join("") : '<div class="note">Noch keine Artikel erfasst.</div>'}`;
   nimgFill(app);
   document.getElementById("pa-neu").onclick = () => pbArtForm(null);
+  const kmsg = document.getElementById("pa-kmsg"), ksay = t => { kmsg.hidden = !t; kmsg.textContent = t || ""; };
+  document.getElementById("pa-kat").onclick = async () => {
+    ksay("Der Katalog wird erstellt …");
+    try { const f = await pbPdfKat(); ksay(""); pbZeig(f, ksay); } catch (e) { ksay("Der Katalog konnte nicht erstellt werden."); }
+  };
   app.querySelectorAll("[data-a]").forEach(r => r.onclick = () => pbArtForm(r.dataset.a));
   app.querySelectorAll("[data-ab]").forEach(r => r.onclick = e => { e.stopPropagation(); pbForm(null, r.dataset.ab); });
   window.scrollTo(0, 0);
