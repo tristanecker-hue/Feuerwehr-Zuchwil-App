@@ -1,4 +1,4 @@
-const APP_VERSION = "1.330";
+const APP_VERSION = "1.332";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2335,9 +2335,10 @@ async function hoPdf() {
   const titel = (best ? "Bestellung " : "Anfrage ") + (S.art || HART[HK].name);
   const zwei = (S.sp || 2) === 2;
   img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
-  const tl = wrap(titel, 16, true, TW);
+  const tl = wrap(titel, 16, true, TW - 90);
   let y = CI_TITEL_Y;
   tl.forEach((t, i2) => { txt(t, M, y - i2 * 18, 16, true, RED); });
+  txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
   y -= (tl.length - 1) * 18 + 20;
   const ul = wrap([S.far ? "Farbe " + S.far : "", S.aus || ""].filter(Boolean).join("   ·   ") || " ", 9, false, TW);
   ul.forEach((t, i4) => txt(t, M, y - i4 * 11, 9, false, GREY));
@@ -2631,11 +2632,12 @@ async function gPdf() {
 
   const rows = gZeilen();
   img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
-  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen"), 16, true, TW);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Gradabzeichen"), 16, true, TW - 90);
   let y = CI_TITEL_Y;
   tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
+  txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
   y -= (tl.length - 1) * 18 + 20;
-  txt("Artikel " + (S.artNr || "") + "   ·   " + new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
+  txt("Artikel " + (S.artNr || ""), M, y, 9, false, GREY);
   y -= 16;
   rect(M, y, TW, 4.5, RED);
   y -= 22;
@@ -2915,12 +2917,11 @@ async function wgPdf() {
 
   const rows = wgZeilen();
   img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
-  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet"), 16, true, TW);
+  const tl = wrap((best ? "Bestellung " : "Anfrage ") + (S.art || "Warngilet"), 16, true, TW - 90);
   let y = CI_TITEL_Y;
   tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
-  y -= (tl.length - 1) * 18 + 20;
-  txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY);
-  y -= 16;
+  txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
+  y -= (tl.length - 1) * 18 + 18;
   rect(M, y, TW, 4.5, RED);
   y -= 22;
 
@@ -3192,14 +3193,15 @@ function pbDoc() {
     const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
     return new File([u], name, { type: "application/pdf" });
   };
-  D.kopf = (titel, ohneDatum) => {
+  D.kopf = (titel, ohneDatum, rechts) => {
     D.newPage();
     D.img(CILOGO, M, CI_LOGO_Y, CI_LOGO_W);
-    const tl = wrap(titel, 16, true, TW);
+    const tl = wrap(titel, 16, true, TW - (rechts ? 90 : 0));
     let y = CI_TITEL_Y;
     tl.forEach((t, i) => D.txt(t, M, y - i * 18, 16, true, RED));
+    if (rechts) D.txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
     y -= (tl.length - 1) * 18 + 20;
-    if (ohneDatum) { y -= 2; } else { D.txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY); y -= 16; }
+    if (ohneDatum || rechts) { y -= 2; } else { D.txt(new Date().toLocaleDateString("de-CH"), M, y, 9, false, GREY); y -= 16; }
     D.rect(M, y, TW, 4.5, RED);
     return y - 24;
   };
@@ -3265,7 +3267,7 @@ async function pbPdfKat() {
   const bilder = [];
   for (const a of arts) bilder.push(await pbImgPdf(a));
   const D = pbDoc(), { M, TW, RED, DARK, TXT, GREY, BOX, LINE } = D;
-  let y = D.kopf("Kleiderkatalog PSA");
+  let y = D.kopf("Kleiderkatalog PSA", false, true);
   D.txt(arts.length + " Artikel · Preise exkl. MwSt.", M, y - 2, 9, false, GREY);
   y -= 20;
   const GAP = 14, CW = (TW - GAP) / 2, CH = 104;
@@ -3864,6 +3866,7 @@ async function bsPdf() {
   /* Kopf: Titel links, Logo rechts */
   img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
   txt("Bestellung " + (BSTATE.art || "Namensschilder"), M, CI_TITEL_Y, 17, true, RED);
+  txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
   txt("Grössen: " + BSTATE.g1 + " und " + BSTATE.g2, M, CI_TITEL_Y - 18, 9.5, false, GREY);
   let y = CI_TITEL_Y - 32;
   rect(M, y, TW, 4.5, RED);
@@ -4519,7 +4522,9 @@ function wartPdf(y) {
   newPage();
   const list = wartAct().filter(w => wartIn(w, y)), open = list.filter(w => !wartDone(w, y));
   const sum = open.reduce((a, w) => a + (w.cost || 0), 0);
-  txt("Wartungsarbeiten " + y, M, yy - 16, 21, true, DARK); yy -= 24;
+  txt("Wartungsarbeiten " + y, M, yy - 16, 21, true, DARK);
+  txt(new Date().toLocaleDateString("de-CH"), W - M - wid(new Date().toLocaleDateString("de-CH"), 9.5, false), yy - 16, 9.5, false, GREY);
+  yy -= 24;
   txt(list.length - open.length + " von " + list.length + " erledigt" + (sum ? "   ·   offene Kosten " + chf(sum) : ""), M, yy - 10, 10, false, GREY); yy -= 22;
   line(M, yy, W - M, yy, RED, 2); yy -= 22;
   const need = h => { if (yy - h < 92) newPage(); };
