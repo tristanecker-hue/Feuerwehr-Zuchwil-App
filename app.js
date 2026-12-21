@@ -1,4 +1,4 @@
-const APP_VERSION = "1.323";
+const APP_VERSION = "1.324";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3004,7 +3004,7 @@ const pbId = () => "p" + Date.now().toString(36) + Math.random().toString(36).sl
 const pbChf = n => (Math.round((+n || 0) * 100) / 100).toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pbArtGet = id => PB.art.find(a => a.id === id) || null;
 const pbJahr = b => (b.d || "").slice(0, 4) || String(new Date().getFullYear());
-const pbSumme = b => (+b.n || 0) * (+b.pr || 0);
+const pbSumme = b => Math.round((+b.n || 0) * (+b.pr || 0) * 20) / 20;
 const pbBest = j => PB.best.filter(b => pbJahr(b) === String(j)).sort((a, b) => (b.d || "").localeCompare(a.d || ""));
 const pbAus = j => pbBest(j).reduce((s, b) => s + pbSumme(b), 0);
 const pbBud = j => +(PB.bud || {})[String(j)] || 0;
@@ -3021,16 +3021,28 @@ const pbJahre = () => {
 
 /* Fest hinterlegte Artikel; neue kommen beim nächsten Öffnen dazu, gelöschte bleiben gelöscht */
 const PB_KAT = [
-  { k: "jacke-mann", nm: "Brandschutzjacke Mannschaft, braun", lief: "", pr: 431.30, img: "psa/jacke-mann.jpg" },
-  { k: "jacke-of", nm: "Brandschutzjacke Offiziere, rot", lief: "", pr: 431.30, img: "psa/jacke-of.jpg" },
-  { k: "bandschlinge", nm: "Bandschlinge rot, 1.5 m", lief: "", pr: 7.29, img: "psa/bandschlinge.jpg" },
-  { k: "handschuhe", nm: "Handschuhe Seiz Fire Worker S (Strickbund)", lief: "", pr: 23.18, img: "psa/handschuhe.jpg" },
-  { k: "helm-heros", nm: "Helm Rosenbauer HEROS-titan", lief: "", pr: 259.08, img: "psa/helm-heros.jpg" },
-  { k: "helmlampe", nm: "Helmlampe Rosenbauer HEROS-titan", lief: "", pr: 53.20, img: "psa/helmlampe.jpg" },
-  { k: "statikseil", nm: "Polyamid Statikseil 20 m, 10.7 mm", lief: "", pr: 29.17, img: "psa/statikseil.jpg" },
-  { k: "karabiner", nm: "Sicherheits-Karabinerhaken 112 mm Twist", lief: "", pr: 8.44, img: "psa/karabiner.jpg" },
-  { k: "stiefel-haix", nm: "Schnür-Lederstiefel HAIX Fire Eagle 3.0 One Touch", lief: "", pr: 163.15, img: "psa/stiefel-haix.jpg" },
-  { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "", pr: 302.72, img: "psa/brandschutzhose.jpg" }
+  { k: "jacke-mann", nm: "Brandschutzjacke Mannschaft, braun", lief: "Feuerwehr Zentrallager", pr: 431.30, img: "psa/jacke-mann.jpg" },
+  { k: "jacke-of", nm: "Brandschutzjacke Offiziere, rot", lief: "Feuerwehr Zentrallager", pr: 431.30, img: "psa/jacke-of.jpg" },
+  { k: "bandschlinge", nm: "Bandschlinge rot, 1.5 m", lief: "Feuerwehr Zentrallager", pr: 7.29, img: "psa/bandschlinge.jpg" },
+  { k: "handschuhe", nm: "Handschuhe Seiz Fire Worker S (Strickbund)", lief: "Feuerwehr Zentrallager", pr: 23.18, img: "psa/handschuhe.jpg" },
+  { k: "helm-heros", nm: "Helm Rosenbauer HEROS-titan", lief: "Feuerwehr Zentrallager", pr: 259.08, img: "psa/helm-heros.jpg" },
+  { k: "helmlampe", nm: "Helmlampe Rosenbauer HEROS-titan", lief: "Feuerwehr Zentrallager", pr: 53.20, img: "psa/helmlampe.jpg" },
+  { k: "statikseil", nm: "Polyamid Statikseil 20 m, 10.7 mm", lief: "Feuerwehr Zentrallager", pr: 29.17, img: "psa/statikseil.jpg" },
+  { k: "karabiner", nm: "Sicherheits-Karabinerhaken 112 mm Twist", lief: "Feuerwehr Zentrallager", pr: 8.44, img: "psa/karabiner.jpg" },
+  { k: "stiefel-haix", nm: "Schnür-Lederstiefel HAIX Fire Eagle 3.0 One Touch", lief: "Feuerwehr Zentrallager", pr: 163.15, img: "psa/stiefel-haix.jpg" },
+  { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" }
+];
+const PB_IMP = [
+  { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL · Bestellung 20261221-7050-354" },
+  { k: "7050-354-002", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 11 = XXL · Bestellung 20261221-7050-354" },
+  { k: "7050-354-003", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 10 = XL · Bestellung 20261221-7050-354" },
+  { k: "7050-354-004", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 9 = L · Bestellung 20261221-7050-354" },
+  { k: "7050-354-005", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 8 = M · Bestellung 20261221-7050-354" },
+  { k: "7050-354-006", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 42 (UK 8) · Bestellung 20261221-7050-354" },
+  { k: "7050-354-007", a: "stiefel-haix", n: 2, pr: 163.15, d: "2026-12-21", bem: "Grösse 43 (UK 9) · Bestellung 20261221-7050-354" },
+  { k: "7050-354-008", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 44 (UK 9 1/2) · Bestellung 20261221-7050-354" },
+  { k: "7050-354-009", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 45 (UK 10) · Bestellung 20261221-7050-354" },
+  { k: "7050-354-010", a: "helm-heros", n: 6, pr: 259.08, d: "2026-12-21", bem: "1 × Offizier, 5 × Mannschaft, Kadermarkierung · Bestellung 20261221-7050-354" }
 ];
 function pbKat() {
   PB.kat = PB.kat || [];
@@ -3039,6 +3051,16 @@ function pbKat() {
     if (PB.kat.indexOf(k.k) >= 0) return;
     PB.kat.push(k.k);
     if (!PB.art.some(a => a.k === k.k || a.nm === k.nm)) { PB.art.push({ id: pbId(), k: k.k, nm: k.nm, lief: k.lief, pr: k.pr, img: k.img }); neu++; }
+  });
+  PB.art.forEach(a => { if (!a.k || a.lief) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.lief) { a.lief = k.lief; neu++; } });
+  PB.imp = PB.imp || [];
+  PB_IMP.forEach(o => {
+    if (PB.imp.indexOf(o.k) >= 0) return;
+    PB.imp.push(o.k);
+    const a = PB.art.find(x => x.k === o.a) || null;
+    const kat = PB_KAT.find(x => x.k === o.a) || {};
+    PB.best.push({ id: pbId(), a: a ? a.id : "", nm: a ? a.nm : (kat.nm || "Artikel"), lief: (a ? a.lief : kat.lief) || "", img: (a ? a.img : kat.img) || "", iu: (a && a.iu) || "", n: o.n, pr: o.pr, d: o.d, bem: o.bem });
+    neu++;
   });
   if (neu) pbSave();
   return neu;
@@ -3360,7 +3382,7 @@ function pbArtView() {
 
 function pbArtForm(id) {
   state.view = "pbartform"; backBtn.hidden = false;
-  const a = id ? pbArtGet(id) : null, d = a || { nm: "", lief: "", pr: 0, img: "", iu: "" };
+  const a = id ? pbArtGet(id) : null, d = a || { nm: "", lief: "Feuerwehr Zentrallager", pr: 0, img: "", iu: "" };
   let bild = { img: d.img || "", iu: d.iu || "" };
   app.innerHTML = `<section class="hero"><h1>${a ? "Artikel ändern" : "Artikel erfassen"}</h1><p>Bezeichnung, Lieferant, Preis und ein Bild.</p></section>
     <div class="wform">
