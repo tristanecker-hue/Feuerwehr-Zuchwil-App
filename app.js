@@ -1,4 +1,4 @@
-const APP_VERSION = "1.328";
+const APP_VERSION = "1.330";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2083,10 +2083,13 @@ async function bsImport(file, k, say) {
 
 /* ---------- PSA: Hüsler Berufskleidung, Artikel mit Grössenliste ---------- */
 const HART = {
-  hose: { enc: "psa-hose.enc", ls: "fwz-hose", doc: "hosen_aviator", name: "Aviator Hosen" },
-  polo: { enc: "psa-polo.enc", ls: "fwz-polo", doc: "polo_shirt", name: "Polo Shirt" },
-  soft: { enc: "psa-soft.enc", ls: "fwz-soft", doc: "softshelljacke", name: "Softshelljacke" }
+  hose: { enc: "psa-hose.enc", ls: "fwz-hose", doc: "hosen_aviator", name: "Aviator Hosen", grp: "hus" },
+  polo: { enc: "psa-polo.enc", ls: "fwz-polo", doc: "polo_shirt", name: "Polo Shirt", grp: "hus" },
+  soft: { enc: "psa-soft.enc", ls: "fwz-soft", doc: "softshelljacke", name: "Softshelljacke", grp: "hus" },
+  tshirt: { enc: "psa-tshirt.enc", ls: "fwz-tshirt", doc: "tshirt_texova", name: "T-Shirt", grp: "tex" },
+  pulli: { enc: "psa-pulli.enc", ls: "fwz-pulli", doc: "pullover_texova", name: "Pullover", grp: "tex" }
 };
+const hGrp = g => Object.keys(HART).filter(k => (HART[k].grp || "hus") === g);
 const HSEEDS = {};
 let HK = "hose", HSEED = null, HSTATE = { r: [], t: 0 }, hoT = 0;
 function hoLoad(k) {
@@ -2144,13 +2147,28 @@ function husView() {
   state.mod = null; state.sub = null; state.view = "hus"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Bestellungen und Anfragen bei Hüsler Berufskleidung.</p></section>
-    <div class="menu">${Object.keys(HART).map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("hus").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   /* Namen nachtragen, sobald die Stammdaten da sind - ohne die Ansicht neu zu zeichnen */
-  Object.keys(HART).forEach(k => {
+  hGrp("hus").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
     hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "hus") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
+  window.scrollTo(0, 0);
+}
+
+function texView() {
+  state.mod = null; state.sub = null; state.view = "tex"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Texova</h1><p>Bestellungen und Anfragen bei der Texova GmbH, Biberist.</p></section>
+    <div class="menu">${hGrp("tex").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  hGrp("tex").forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "tex") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
     HK = alt;
   });
   window.scrollTo(0, 0);
@@ -2160,6 +2178,7 @@ function hoView() {
   state.mod = null; state.sub = null; state.view = "ho"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   const S = HSEED || {};
+  if (!HSTATE.mail && S.mail) HSTATE.mail = S.mail;
   if (!HSTATE.r.length && S.groessen) HSTATE.r = S.groessen.map(([b, l]) => ({ b, l, a: "" }));
   const zwei = (S.sp || 2) === 2, sp = S.spalten || (zwei ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
   const zeilen = HSTATE.r.map((r, i) => `<div class="horow${zwei ? "" : " ho1"}" data-i="${i}">
@@ -2320,7 +2339,7 @@ async function hoPdf() {
   let y = CI_TITEL_Y;
   tl.forEach((t, i2) => { txt(t, M, y - i2 * 18, 16, true, RED); });
   y -= (tl.length - 1) * 18 + 20;
-  const ul = wrap("Farbe " + (S.far || "–") + (S.aus ? "   ·   " + S.aus : ""), 9, false, TW);
+  const ul = wrap([S.far ? "Farbe " + S.far : "", S.aus || ""].filter(Boolean).join("   ·   ") || " ", 9, false, TW);
   ul.forEach((t, i4) => txt(t, M, y - i4 * 11, 9, false, GREY));
   y -= (ul.length - 1) * 11 + 16;
   rect(M, y, TW, 4.5, RED);
@@ -2350,7 +2369,7 @@ async function hoPdf() {
     yl -= h;
     line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
   };
-  zl("Farbe", S.far || "–");
+  if (S.far) zl("Farbe", S.far);
   zl(S.aus ? "Ausführung" : "Grössen", S.aus ? "siehe Hinweis" : rows.length + (rows.length === 1 ? " Position" : " Positionen"));
   zl("Total", n + " Stück", true);
 
@@ -3571,12 +3590,13 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button><button class="mbtn main" id="psa-tex">Texova</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-best").onclick = () => pbView();
   document.getElementById("psa-hus").onclick = () => husView();
   document.getElementById("psa-inno").onclick = () => innoView();
   document.getElementById("psa-haut").onclick = () => hautView();
+  document.getElementById("psa-tex").onclick = () => texView();
   window.scrollTo(0, 0);
 }
 
@@ -4894,7 +4914,8 @@ async function lektionen(m, el) {
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
   if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "pbest") return psaView(); if (state.view === "pbart") return pbView(); if (state.view === "pbform") return pbView(); if (state.view === "pbartform") return pbArtView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
-  if (state.view === "ho") return husView();
+  if (state.view === "ho") return (HART[HK] && HART[HK].grp) === "tex" ? texView() : husView();
+  if (state.view === "tex") return psaView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
   if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
