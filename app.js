@@ -1,4 +1,4 @@
-const APP_VERSION = "1.320";
+const APP_VERSION = "1.321";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3015,6 +3015,31 @@ const pbJahre = () => {
   return [...s].filter(j => j > 2000).sort((a, b) => b - a);
 };
 
+/* Fest hinterlegte Artikel; neue kommen beim nächsten Öffnen dazu, gelöschte bleiben gelöscht */
+const PB_KAT = [
+  { k: "jacke-mann", nm: "Brandschutzjacke Mannschaft, braun", lief: "", pr: 431.30, img: "psa/jacke-mann.jpg" },
+  { k: "jacke-of", nm: "Brandschutzjacke Offiziere, rot", lief: "", pr: 431.30, img: "psa/jacke-of.jpg" },
+  { k: "bandschlinge", nm: "Bandschlinge rot, 1.5 m", lief: "", pr: 7.29, img: "psa/bandschlinge.jpg" },
+  { k: "handschuhe", nm: "Handschuhe Seiz Fire Worker S (Strickbund)", lief: "", pr: 23.18, img: "psa/handschuhe.jpg" },
+  { k: "helm-heros", nm: "Helm Rosenbauer HEROS-titan", lief: "", pr: 259.08, img: "psa/helm-heros.jpg" },
+  { k: "helmlampe", nm: "Helmlampe Rosenbauer HEROS-titan", lief: "", pr: 53.20, img: "psa/helmlampe.jpg" },
+  { k: "statikseil", nm: "Polyamid Statikseil 20 m, 10.7 mm", lief: "", pr: 29.17, img: "psa/statikseil.jpg" },
+  { k: "karabiner", nm: "Sicherheits-Karabinerhaken 112 mm Twist", lief: "", pr: 8.44, img: "psa/karabiner.jpg" },
+  { k: "stiefel-haix", nm: "Schnür-Lederstiefel HAIX Fire Eagle 3.0 One Touch", lief: "", pr: 163.15, img: "psa/stiefel-haix.jpg" },
+  { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "", pr: 302.72, img: "psa/brandschutzhose.jpg" }
+];
+function pbKat() {
+  PB.kat = PB.kat || [];
+  let neu = 0;
+  PB_KAT.forEach(k => {
+    if (PB.kat.indexOf(k.k) >= 0) return;
+    PB.kat.push(k.k);
+    if (!PB.art.some(a => a.k === k.k || a.nm === k.nm)) { PB.art.push({ id: pbId(), k: k.k, nm: k.nm, lief: k.lief, pr: k.pr, img: k.img }); neu++; }
+  });
+  if (neu) pbSave();
+  return neu;
+}
+
 /* Artikelstamm beim ersten Öffnen aus den bestehenden Bestellformularen füllen */
 async function pbSeed() {
   if (PBSEEDED || PB.art.length) return false;
@@ -3085,8 +3110,10 @@ function pbView(j) {
   document.getElementById("pb-neu").onclick = () => pbForm(null);
   document.getElementById("pb-art").onclick = () => pbArtView();
   app.querySelectorAll("[data-b]").forEach(r => r.onclick = () => pbForm(r.dataset.b));
-  if (!PB.art.length) pbSeed().then(ok => { if (ok && state.view === "pbest") pbView(J); });
-  pbPull().then(ok => { if (ok && state.view === "pbest") pbView(J); });
+  (PB.art.length ? Promise.resolve(false) : pbSeed()).then(() => pbPull()).then(ok => {
+    const neu = pbKat();
+    if ((ok || neu) && state.view === "pbest") pbView(J);
+  });
   window.scrollTo(0, 0);
 }
 
