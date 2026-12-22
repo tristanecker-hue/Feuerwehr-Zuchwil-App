@@ -196,34 +196,35 @@ async function ahDatei(f, box) {
 
 /* ---------- Basiswissen zur Lektion: die in den Lektionen genannten BW-Ziffern ---------- */
 const AH_BW = {
-  1: ["1.2", "1.3", "10.2.2", "10.2.5", "10.2.7"],
+  1: ["1.2", "1.3", "10.2.1", "10.2.2", "10.2.3", "10.2.4|10.2.5", "10.2.5|10.2.6"],
   2: ["4.3"],
-  3: ["1.5", "1.5.2"],
+  3: ["1.5", "1.5.1", "1.5.2"],
   4: ["5.11", "5.11.1", "5.11.2", "5.11.6", "5.11.7"],
-  5: ["5.11.2", "5.11.6"],
-  6: ["8.1", "10.12.1", "10.12.3", "10.13"],
+  5: ["5.11.2", "5.11.6", "5.11.7"],
+  6: ["8.1", "8.3.2", "10.11.1|10.12.1", "10.11.3|10.12.3", "10.12|10.13"],
   8: ["5.9", "5.11.8"],
   9: ["6.7.1", "6.8.2", "6.8.3", "6.8.4", "6.8.5", "6.8.6"],
-  10: ["6.6", "6.6.2"],
+  10: ["6.6", "6.6.2", "6.11.1"],
   11: ["6.8", "6.12"],
   12: ["6.8", "6.12"],
   13: ["6.13", "6.13.3"],
-  14: ["10.2.1", "10.2.8"]
+  14: ["10.2.1", "10.2.6|10.2.8"]
 };
 const ahToc = () => (window.RGTOC || {}).basis || [];
 /* Ziffer im Inhaltsverzeichnis suchen, sonst die übergeordnete Ziffer (nie die blosse Kapitelnummer) */
-function ahBwRes(z) {
+function ahBwRes(e) {
+  const teil = String(e).split("|"), z = teil[0], alt = teil[1] || "";
   const toc = ahToc();
   let r = toc.find(x => x[0] === z);
-  if (r) return { z, num: r[0], t: r[1], p: r[2], ex: true };
+  if (r) return { z, alt, num: r[0], t: r[1], p: r[2], ex: true };
   let q = z;
   while (q.indexOf(".") > 0) {
     q = q.slice(0, q.lastIndexOf("."));
     if (q.indexOf(".") < 0) break;
     r = toc.find(x => x[0] === q);
-    if (r) return { z, num: r[0], t: r[1], p: r[2], ex: false };
+    if (r) return { z, alt, num: r[0], t: r[1], p: r[2], ex: false };
   }
-  return { z, num: z, t: "", p: 0, ex: false };
+  return { z, alt, num: z, t: "", p: 0, ex: false };
 }
 const ahBwBis = p2 => { let n = 0; ahToc().forEach(x => { if (x[2] > p2 && (!n || x[2] < n)) n = x[2]; }); return n ? Math.max(p2, Math.min(p2 + 2, n - 1)) : p2; };
 let AHRGDOC = null;
@@ -237,7 +238,7 @@ async function ahBwSeiten(r, box, n) {
   box.innerHTML = '<p class="sinfo">Lade Reglement …</p>';
   try {
     const doc = await ahRgDoc(box);
-    box.innerHTML = "";
+    box.innerHTML = r.alt ? '<p class="foot">In der Lektion steht BW ' + ahEsc(r.alt) + ' – das ist die Nummer der alten Ausgabe.</p>' : "";
     const bis = Math.min(ahBwBis(r.p), doc.numPages);
     for (let i = r.p; i <= bis; i++) {
       const page = await doc.getPage(i), vp = page.getViewport({ scale: 2 }), cv = document.createElement("canvas");
@@ -258,7 +259,7 @@ function ahBasis(n, box) {
   box.innerHTML = '<h3 class="zh">Basiswissen zur Lektion</h3><p class="foot">Die Ziffern, die in der Lektion unter «Hinweise / Hilfen» stehen. Antippen zeigt die Seite aus dem Reglement Basiswissen.</p>'
     + refs.map(r => {
       if (!r.p) return `<div class="note">BW ${ahEsc(r.z)} · im Inhaltsverzeichnis des Reglements nicht gefunden</div>`;
-      const tit = "BW " + r.z + (r.ex ? "" : " → " + r.num) + " · " + r.t;
+      const tit = "BW " + r.num + " · " + r.t;
       const mehr = seen[r.p] ? "" : "";
       seen[r.p] = 1;
       return `<details class="lgrp ah-bw" data-p="${r.p}" data-z="${ahEsc(r.z)}"><summary><span>${ahEsc(tit)}</span><b>S. ${r.p}</b></summary><div class="lgbody"></div></details>${mehr}`;
