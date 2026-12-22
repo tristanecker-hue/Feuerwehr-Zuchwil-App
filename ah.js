@@ -193,13 +193,90 @@ async function ahDatei(f, box) {
   } catch (e) { box.innerHTML = '<div class="note">PDF konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
 }
 
+
+/* ---------- Basiswissen zur Lektion: die in den Lektionen genannten BW-Ziffern ---------- */
+const AH_BW = {
+  1: ["1.2", "1.3", "10.2.2", "10.2.5", "10.2.7"],
+  2: ["4.3"],
+  3: ["1.5", "1.5.2"],
+  4: ["5.11", "5.11.1", "5.11.2", "5.11.6", "5.11.7"],
+  5: ["5.11.2", "5.11.6"],
+  6: ["8.1", "10.12.1", "10.12.3", "10.13"],
+  8: ["5.9", "5.11.8"],
+  9: ["6.7.1", "6.8.2", "6.8.3", "6.8.4", "6.8.5", "6.8.6"],
+  10: ["6.6", "6.6.2"],
+  11: ["6.8", "6.12"],
+  12: ["6.8", "6.12"],
+  13: ["6.13", "6.13.3"],
+  14: ["10.2.1", "10.2.8"]
+};
+const ahToc = () => (window.RGTOC || {}).basis || [];
+/* Ziffer im Inhaltsverzeichnis suchen, sonst die übergeordnete Ziffer (nie die blosse Kapitelnummer) */
+function ahBwRes(z) {
+  const toc = ahToc();
+  let r = toc.find(x => x[0] === z);
+  if (r) return { z, num: r[0], t: r[1], p: r[2], ex: true };
+  let q = z;
+  while (q.indexOf(".") > 0) {
+    q = q.slice(0, q.lastIndexOf("."));
+    if (q.indexOf(".") < 0) break;
+    r = toc.find(x => x[0] === q);
+    if (r) return { z, num: r[0], t: r[1], p: r[2], ex: false };
+  }
+  return { z, num: z, t: "", p: 0, ex: false };
+}
+const ahBwBis = p2 => { let n = 0; ahToc().forEach(x => { if (x[2] > p2 && (!n || x[2] < n)) n = x[2]; }); return n ? Math.max(p2, Math.min(p2 + 2, n - 1)) : p2; };
+let AHRGDOC = null;
+async function ahRgDoc(box) {
+  if (AHRGDOC) return AHRGDOC;
+  const file = await rgLoad(box, "basis");
+  if (!AHPDF) { AHPDF = await import("./pdfjs/pdf.min.mjs"); AHPDF.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", location.href).href; }
+  return AHRGDOC = await AHPDF.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+}
+async function ahBwSeiten(r, box, n) {
+  box.innerHTML = '<p class="sinfo">Lade Reglement …</p>';
+  try {
+    const doc = await ahRgDoc(box);
+    box.innerHTML = "";
+    const bis = Math.min(ahBwBis(r.p), doc.numPages);
+    for (let i = r.p; i <= bis; i++) {
+      const page = await doc.getPage(i), vp = page.getViewport({ scale: 2 }), cv = document.createElement("canvas");
+      cv.width = vp.width; cv.height = vp.height; cv.style.width = "100%";
+      box.appendChild(cv);
+      await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+    }
+    const b = document.createElement("button");
+    b.className = "mbtn"; b.textContent = "Im Reglement weiterlesen · S. " + r.p;
+    b.onclick = () => rgJump("basis", r.p, () => { aoGo("k10"); AH.tab = "les"; AH.les = n; ahDraw(); window.scrollTo(0, 0); });
+    box.appendChild(b);
+  } catch (e) { box.innerHTML = '<div class="note">Das Reglement konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
+}
+function ahBasis(n, box) {
+  const refs = (AH_BW[n] || []).map(ahBwRes);
+  if (!refs.length) { box.innerHTML = ""; return; }
+  const seen = {};
+  box.innerHTML = '<h3 class="zh">Basiswissen zur Lektion</h3><p class="foot">Die Ziffern, die in der Lektion unter «Hinweise / Hilfen» stehen. Antippen zeigt die Seite aus dem Reglement Basiswissen.</p>'
+    + refs.map(r => {
+      if (!r.p) return `<div class="note">BW ${ahEsc(r.z)} · im Inhaltsverzeichnis des Reglements nicht gefunden</div>`;
+      const tit = "BW " + r.z + (r.ex ? "" : " → " + r.num) + " · " + r.t;
+      const mehr = seen[r.p] ? "" : "";
+      seen[r.p] = 1;
+      return `<details class="lgrp ah-bw" data-p="${r.p}" data-z="${ahEsc(r.z)}"><summary><span>${ahEsc(tit)}</span><b>S. ${r.p}</b></summary><div class="lgbody"></div></details>${mehr}`;
+    }).join("");
+  box.querySelectorAll(".ah-bw").forEach(d => {
+    const r = refs.find(x => String(x.p) === d.dataset.p && x.z === d.dataset.z);
+    d.ontoggle = () => { const b = d.querySelector(".lgbody"); if (d.open && !b.firstChild) ahBwSeiten(r, b, n); };
+  });
+}
+
 function ahLektion(body) {
   const n = AH.les, i = AH.info, files = K10FILES.filter(f => f.l === n && /\.pdf$/i.test(f.n));
   body.innerHTML = `<button class="mbtn" id="ah-zur">← Zurück</button><h2>L ${n} · ${ahEsc(K10LEK[n])}</h2>
     ${i ? `<div class="note"><b>${ahEsc(i.zeit)}</b> · Klasse ${ahEsc(i.klasse)}<br>${ahEsc(i.ort)}<br><a class="lnk" href="${ahMap(i.query)}" target="_blank" rel="noopener">📍 In Google Maps öffnen</a></div>` : ""}
-    <div id="ah-pdf"></div><div id="ah-hilf"></div><h3 class="zh">Meine Notizen</h3>`;
+    <div id="ah-pdf"></div><div id="ah-hilf"></div><div id="ah-bw"></div><h3 class="zh">Meine Notizen</h3>`;
   document.getElementById("ah-zur").onclick = () => { AH.les = null; ahDraw(); };
   body.appendChild(ahNotizFeld(n));
+  ahBasis(n, document.getElementById("ah-bw"));
   if (files[0]) ahDatei(files[0], document.getElementById("ah-pdf"));
   files.slice(1).forEach(f => {
     const d = document.createElement("details"), box = document.createElement("div");
