@@ -1,0 +1,149 @@
+/* Ausbildungshilfe Kurs 10: Tagesbefehl, Lektionen, Notizen.
+   Der Tagesbefehl wird als Datei geladen und nur auf dem Gerät gespeichert. */
+const AH = { tab: "tb", les: null, info: null, tb: null, urls: [] };
+const ahGet = k => { try { return localStorage.getItem("fwz-ah-" + k) || ""; } catch (e) { return ""; } };
+const ahSet = (k, v) => { try { localStorage.setItem("fwz-ah-" + k, v); } catch (e) {} };
+const ahEsc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ahMap = t => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(t);
+
+function ahCheck(t) {
+  const d = JSON.parse(t);
+  if (!d || !d.places || !d.plan || !d.plan.d1 || !d.plan.d2) throw new Error("format");
+  return d;
+}
+function ahTagesbefehl() {
+  if (!AH.tb && ahGet("tb")) { try { AH.tb = ahCheck(ahGet("tb")); } catch (e) {} }
+  return AH.tb;
+}
+function ahImport(body, text) {
+  const l = document.createElement("label");
+  l.className = "ah-imp"; l.innerHTML = `<span>${text}</span><input type="file" accept=".json,application/json">`;
+  l.querySelector("input").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const t = await f.text(); AH.tb = ahCheck(t); ahSet("tb", t); ahDraw(); }
+    catch (err) { l.querySelector("span").textContent = "Diese Datei ist kein Tagesbefehl. Bitte tagesbefehl.json wählen."; }
+  };
+  body.appendChild(l);
+}
+
+function ahView() { AH.les = null; AH.tab = "tb"; ahDraw(); }
+
+function ahDraw() {
+  const k = +ahGet("klasse") || 0;
+  app.innerHTML = `<section class="hero"><h1>Kurs 10</h1><p>Ausbildungshilfe</p></section>
+    <div class="ah-tabs">${[["tb", "Tagesbefehl"], ["lek", "Lektionen"], ["not", "Notizen"]].map(t => `<button class="${AH.tab === t[0] && !AH.les ? "on" : ""}" data-t="${t[0]}">${t[1]}</button>`).join("")}</div>
+    <label class="ah-kl">Meine Klasse <select>${[0, 1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${n === k ? " selected" : ""}>${n || "–"}</option>`).join("")}</select></label>
+    <div id="ah-body"></div>`;
+  app.querySelectorAll(".ah-tabs button").forEach(b => b.onclick = () => { AH.tab = b.dataset.t; AH.les = null; ahDraw(); });
+  app.querySelector(".ah-kl select").onchange = e => { ahSet("klasse", e.target.value); ahDraw(); };
+  const body = document.getElementById("ah-body");
+  if (AH.les) ahLektion(body); else if (AH.tab === "tb") ahPlan(body); else if (AH.tab === "lek") ahListe(body); else ahNotizen(body);
+}
+
+function ahOpen(n, info) { AH.les = n; AH.info = info || null; ahDraw(); window.scrollTo(0, 0); }
+
+function ahPlan(body) {
+  const tb = ahTagesbefehl();
+  if (!tb) { body.innerHTML = ""; ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Er bleibt nur auf diesem Gerät."); return; }
+  const k = +ahGet("klasse") || 0;
+  body.innerHTML = "";
+  ["d1", "d2"].forEach(id => {
+    const p = tb.plan[id], sheet = document.createElement("div");
+    sheet.className = "ah-sheet";
+    let h = `<div class="ah-head"><b>Basisausbildung 10 / Solothurn<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
+      <table><tr class="th"><th>Zeit</th>${[1, 2, 3, 4, 5, 6].map(n => `<th class="${k === n ? "mine" : ""}">Klasse<br>${n}</th>`).join("")}</tr>`;
+    p.rows.forEach((r, ri) => {
+      h += `<tr class="${r[3] ? "yellow" : ""}"><td>${ahEsc(r[0]).replace(" – ", "<br>")}</td>`;
+      if (Array.isArray(r[1])) {
+        const span = 6 / r[1].length;
+        r[1].forEach((c, i) => { h += `<td colspan="${span}" class="${k > i * span && k <= (i + 1) * span ? "mine" : ""}"><button data-r="${ri}" data-i="${i}">L ${ahEsc(c[0])} /<br>${ahEsc(c[1])}${c[2] ? "<br>" + ahEsc(c[2]) : ""}</button></td>`; });
+      } else h += `<td colspan="6" class="all">${ahEsc(r[1])}<span>${ahEsc(r[2])}</span></td>`;
+      h += "</tr>";
+    });
+    h += `</table><div class="ah-orte">${p.legend.map(x => `<a href="${ahMap(tb.places[x][1])}" target="_blank" rel="noopener">${ahEsc(x + " · " + tb.places[x][0])} 📍</a>`).join("")}</div>`;
+    sheet.innerHTML = h;
+    sheet.querySelectorAll("td button").forEach(b => b.onclick = () => {
+      const r = p.rows[+b.dataset.r], i = +b.dataset.i, c = r[1][i], span = 6 / r[1].length;
+      ahOpen(+c[0], { zeit: r[0], klasse: span > 1 ? (i * span + 1) + " + " + (i * span + 2) : i + 1, ort: c[1] + " · " + tb.places[c[1]][0], query: tb.places[c[1]][1] });
+    });
+    body.appendChild(sheet);
+  });
+  ahImport(body, "Neuen Tagesbefehl laden");
+}
+
+const ahHat = n => !!ahGet("note-" + n).trim();
+function ahListe(body) {
+  body.innerHTML = `<div class="menu">${Object.keys(K10LEK).map(n => `<button class="mbtn ah-les" data-n="${n}">L ${n} · ${ahEsc(K10LEK[n])}${ahHat(n) ? " ●" : ""}</button>`).join("")}<button class="mbtn" id="ah-alle">Alle Dateien (Word, eigene)</button></div>`;
+  body.querySelectorAll(".ah-les").forEach(b => b.onclick = () => ahOpen(+b.dataset.n));
+  document.getElementById("ah-alle").onclick = () => { state.lc = "k10"; lesView(); window.scrollTo(0, 0); };
+}
+
+function ahNotizFeld(n) {
+  const t = document.createElement("textarea");
+  t.className = "ah-note"; t.rows = 5; t.placeholder = "Meine Notizen (bleiben auf diesem Gerät)"; t.value = ahGet("note-" + n);
+  t.oninput = () => ahSet("note-" + n, t.value);
+  return t;
+}
+
+function ahNotizen(body) {
+  Object.keys(K10LEK).forEach(n => {
+    const d = document.createElement("details");
+    d.className = "lgrp";
+    d.innerHTML = `<summary><span>L ${n} · ${ahEsc(K10LEK[n])}</span><b>${ahHat(n) ? "●" : ""}</b></summary>`;
+    d.appendChild(ahNotizFeld(n)); body.appendChild(d);
+  });
+}
+
+let AHPDF = null;
+async function ahSeiten(file, box, zoom) {
+  if (!AHPDF) { AHPDF = await import("./pdfjs/pdf.min.mjs"); AHPDF.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", location.href).href; }
+  const doc = await AHPDF.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  box.innerHTML = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i), vp = page.getViewport({ scale: 2 * zoom }), cv = document.createElement("canvas");
+    cv.width = vp.width; cv.height = vp.height; cv.style.width = zoom * 100 + "%";
+    box.appendChild(cv);
+    await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+  }
+}
+
+function ahVoll(file) {
+  let z = 1;
+  const o = document.createElement("div");
+  o.className = "ah-full";
+  o.innerHTML = '<div class="bar"><button data-a="-">−</button><button data-a="+">+</button><button data-a="x">✕ Schliessen</button></div><div class="pages"></div>';
+  const pages = o.querySelector(".pages"), zu = () => { o.remove(); window.removeEventListener("hashchange", zu); };
+  o.querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.a === "x") return zu();
+    z = Math.min(3, Math.max(1, z + (b.dataset.a === "+" ? .5 : -.5))); ahSeiten(file, pages, z);
+  });
+  document.body.appendChild(o); ahSeiten(file, pages, z);
+}
+
+async function ahDatei(f, box) {
+  box.innerHTML = '<p class="sinfo">Lade Datei …</p>';
+  try {
+    const file = await k10Load({ enc: f.e, name: f.n });
+    await ahSeiten(file, box, 1);
+    const b = document.createElement("button");
+    b.className = "mbtn"; b.textContent = "⛶ Vollbild"; b.onclick = () => ahVoll(file);
+    box.prepend(b);
+    box.querySelectorAll("canvas").forEach(c => c.onclick = () => ahVoll(file));
+  } catch (e) { box.innerHTML = '<div class="note">PDF konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
+}
+
+function ahLektion(body) {
+  const n = AH.les, i = AH.info, files = K10FILES.filter(f => f.l === n && /\.pdf$/i.test(f.n));
+  body.innerHTML = `<button class="mbtn" id="ah-zur">← Zurück</button><h2>L ${n} · ${ahEsc(K10LEK[n])}</h2>
+    ${i ? `<div class="note"><b>${ahEsc(i.zeit)}</b> · Klasse ${ahEsc(i.klasse)}<br>${ahEsc(i.ort)}<br><a class="lnk" href="${ahMap(i.query)}" target="_blank" rel="noopener">📍 In Google Maps öffnen</a></div>` : ""}
+    <div id="ah-pdf"></div><div id="ah-hilf"></div><h3 class="zh">Meine Notizen</h3>`;
+  document.getElementById("ah-zur").onclick = () => { AH.les = null; ahDraw(); };
+  body.appendChild(ahNotizFeld(n));
+  if (files[0]) ahDatei(files[0], document.getElementById("ah-pdf"));
+  files.slice(1).forEach(f => {
+    const d = document.createElement("details"), box = document.createElement("div");
+    d.className = "lgrp"; d.innerHTML = `<summary><span>${ahEsc(f.n.replace(/^L\d+ |\.pdf$/gi, ""))}</span><b>Übungshilfe</b></summary>`;
+    d.appendChild(box); d.ontoggle = () => { if (d.open && !box.firstChild) ahDatei(f, box); };
+    document.getElementById("ah-hilf").appendChild(d);
+  });
+}

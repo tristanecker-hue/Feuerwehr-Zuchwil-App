@@ -218,6 +218,7 @@ function aoRows(src) {
 /* ---------- Navigation ---------- */
 function aoView() { aoGo(""); }
 function aoKurs(n) {
+  if (n === "10" && typeof ahView === "function") { ahView(); return; }
   app.innerHTML = `<section class="hero"><h1>Kurs ${n}</h1><p>Lektionen und Notizen zum Kurs ${n}.</p></section>
     <div class="menu"><button class="mbtn main" id="ku-les">Lektionen</button><button class="mbtn main" id="ku-not">Notizen</button></div>`;
   document.getElementById("ku-les").onclick = () => { state.lc = "k" + n; lesView(); window.scrollTo(0, 0); };
