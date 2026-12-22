@@ -189,7 +189,7 @@ async function ahDatei(f, box) {
     const b = document.createElement("button");
     b.className = "mbtn"; b.textContent = "⛶ Vollbild"; b.onclick = () => ahVoll(file);
     box.prepend(b);
-    box.querySelectorAll("canvas").forEach(c => c.onclick = () => ahVoll(file));
+    box.querySelectorAll("canvas").forEach(c => { c.style.cursor = "zoom-in"; c.onclick = () => ahVoll(file); });
   } catch (e) { box.innerHTML = '<div class="note">PDF konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
 }
 
@@ -234,18 +234,44 @@ async function ahRgDoc(box) {
   if (!AHPDF) { AHPDF = await import("./pdfjs/pdf.min.mjs"); AHPDF.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", location.href).href; }
   return AHRGDOC = await AHPDF.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
 }
+async function ahBwRender(doc, von, bis, box, zoom) {
+  box.innerHTML = "";
+  for (let i = von; i <= bis; i++) {
+    const page = await doc.getPage(i), vp = page.getViewport({ scale: 2 * zoom }), cv = document.createElement("canvas");
+    cv.width = vp.width; cv.height = vp.height; cv.style.width = zoom * 100 + "%";
+    box.appendChild(cv);
+    await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+  }
+}
+function ahBwVoll(doc, von, bis) {
+  let z = 1;
+  const o = document.createElement("div");
+  o.className = "ah-full";
+  o.innerHTML = '<div class="bar"><button data-a="-">−</button><button data-a="+">+</button><button data-a="x">✕ Schliessen</button></div><div class="pages"></div>';
+  const pages = o.querySelector(".pages"), zu = () => { o.remove(); window.removeEventListener("hashchange", zu); };
+  o.querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.a === "x") return zu();
+    z = Math.min(3, Math.max(1, z + (b.dataset.a === "+" ? .5 : -.5)));
+    ahBwRender(doc, von, bis, pages, z);
+  });
+  window.addEventListener("hashchange", zu);
+  document.body.appendChild(o);
+  ahBwRender(doc, von, bis, pages, z);
+}
 async function ahBwSeiten(r, box, n) {
   box.innerHTML = '<p class="sinfo">Lade Reglement …</p>';
   try {
     const doc = await ahRgDoc(box);
     box.innerHTML = r.alt ? '<p class="foot">In der Lektion steht BW ' + ahEsc(r.alt) + ' – das ist die Nummer der alten Ausgabe.</p>' : "";
     const bis = Math.min(ahBwBis(r.p), doc.numPages);
-    for (let i = r.p; i <= bis; i++) {
-      const page = await doc.getPage(i), vp = page.getViewport({ scale: 2 }), cv = document.createElement("canvas");
-      cv.width = vp.width; cv.height = vp.height; cv.style.width = "100%";
-      box.appendChild(cv);
-      await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
-    }
+    const hin = box.innerHTML;
+    const seiten = document.createElement("div");
+    box.appendChild(seiten);
+    await ahBwRender(doc, r.p, bis, seiten, 1);
+    const v = document.createElement("button");
+    v.className = "mbtn"; v.textContent = "⛶ Vollbild"; v.onclick = () => ahBwVoll(doc, r.p, bis);
+    box.insertBefore(v, seiten);
+    seiten.querySelectorAll("canvas").forEach(c => { c.style.cursor = "zoom-in"; c.onclick = () => ahBwVoll(doc, r.p, bis); });
     const b = document.createElement("button");
     b.className = "mbtn"; b.textContent = "Im Reglement weiterlesen · S. " + r.p;
     b.onclick = () => rgJump("basis", r.p, () => { aoGo("k10"); AH.tab = "les"; AH.les = n; ahDraw(); window.scrollTo(0, 0); });
