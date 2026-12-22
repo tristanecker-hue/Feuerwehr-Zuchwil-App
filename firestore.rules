@@ -11,6 +11,11 @@ service cloud.firestore {
       allow read, write: if angemeldet() && request.auth.uid == uid;
     }
 
+    /* Ausbildungshilfe (Notizen, Klasse, Tagesbefehl): nur die eigene */
+    match /fwz_ah/{uid} {
+      allow read, write: if angemeldet() && request.auth.uid == uid;
+    }
+
     /* Konfiguration, Fahrzeuge, Wartungen, Drehleiter-Daten: alle Angemeldeten.
        Ausnahme: Notizen gehören einer Person (Dokument notizen_<name>). */
     match /fwz_config/{id} {

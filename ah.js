@@ -1,8 +1,68 @@
 /* Ausbildungshilfe Kurs 10: Tagesbefehl, Lektionen, Notizen.
-   Der Tagesbefehl wird als Datei geladen und nur auf dem Gerät gespeichert. */
+   Der Tagesbefehl wird als Datei geladen; angemeldet wird er mit dem eigenen Konto synchronisiert. */
 const AH = { tab: "tb", les: null, info: null, tb: null, urls: [] };
-const ahGet = k => { try { return localStorage.getItem("fwz-ah-" + k) || ""; } catch (e) { return ""; } };
-const ahSet = (k, v) => { try { localStorage.setItem("fwz-ah-" + k, v); } catch (e) {} };
+/* Speicher je Konto; ohne Anmeldung auf dem Gerät. t = Zeit der letzten Änderung. */
+const AH_KEYS = ["klasse", "tb"].concat(Array.from({ length: 15 }, (_, i) => "note-" + (i + 1)));
+const ahLs = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const ahPut = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function ahUid() {
+  if (typeof FWZ === "undefined") return "";
+  if (FWZ.user) return FWZ.user.uid;
+  return ahLs("fwz-sync") === "1" ? ahLs("fwz-ah-uid") || "" : "";
+}
+const ahKey = (k, u) => "fwz-ah-" + ((u === undefined ? ahUid() : u) ? (u === undefined ? ahUid() : u) + ":" : "") + k;
+const ahGet = k => ahLs(ahKey(k)) || "";
+function ahSet(k, v) { ahPut(ahKey(k), v); ahPut(ahKey(k) + ":t", Date.now()); if (k === "tb") AH.tb = null; ahSpaeter(); }
+
+let ahTimer = null, ahStand = "";
+function ahSpaeter() { ahStand = "offen"; ahStatus(); clearTimeout(ahTimer); ahTimer = setTimeout(ahSync, 1500); }
+function ahStatus() {
+  const el = document.getElementById("ah-sync"); if (!el) return;
+  el.textContent = !(typeof FWZ !== "undefined" && FWZ.user) ? "Nur auf diesem Gerät. Melde dich in der App an, um zu synchronisieren."
+    : ahStand === "ok" ? "✓ Synchronisiert" : ahStand === "fehler" ? "Noch nicht synchronisiert (offline?)." : "Synchronisiere …";
+}
+/* Was vor der Anmeldung erfasst wurde, gehört danach zum Konto. */
+function ahUebernehmen(u) {
+  AH_KEYS.forEach(k => {
+    const alt = ahKey(k, ""), neu = ahKey(k, u), v = ahLs(alt);
+    if (v === null) return;
+    if (ahLs(neu) === null) { ahPut(neu, v); ahPut(neu + ":t", ahLs(alt + ":t") || 1); }
+    try { localStorage.removeItem(alt); localStorage.removeItem(alt + ":t"); } catch (e) {}
+  });
+}
+async function ahSync() {
+  clearTimeout(ahTimer);
+  if (typeof FWZ === "undefined" || !FWZ.user) { ahStatus(); return; }
+  const u = FWZ.user.uid; ahPut("fwz-ah-uid", u); ahUebernehmen(u);
+  let neu = false;
+  try {
+    await FWZ.syncAh(cloud => {
+      const data = Object.assign({}, cloud); let push = false;
+      AH_KEYS.forEach(k => {
+        const key = ahKey(k, u), v = ahLs(key), t = v === null ? 0 : +ahLs(key + ":t") || 1, c = cloud[k];
+        if (c && c.t > t) { if (c.v !== v) neu = true; ahPut(key, c.v); ahPut(key + ":t", c.t); }
+        else if (v !== null && (!c || t > c.t)) { data[k] = { v, t }; push = true; }
+      });
+      return { data, push };
+    });
+    ahStand = "ok";
+  } catch (e) { ahStand = "fehler"; }
+  const ae = document.activeElement;
+  if (neu && document.getElementById("ah-body") && !(ae && ae.tagName === "TEXTAREA") && !AH.les) { AH.tb = null; ahDraw(); }
+  else ahStatus();
+}
+let ahHoert = false;
+function ahStart() {
+  if (typeof FWZ === "undefined" || !FWZ.enabled) return;
+  if (!ahHoert) {
+    ahHoert = true;
+    FWZ.onChange(() => { AH.tb = null; if (document.getElementById("ah-body")) { if (!AH.les) ahDraw(); ahSync(); } });
+    window.addEventListener("online", ahSync);
+    document.addEventListener("visibilitychange", () => { if (document.hidden && ahStand === "offen") ahSync(); else if (!document.hidden && document.getElementById("ah-body")) ahSync(); });
+  }
+  if (ahLs("fwz-sync") === "1") FWZ.init().then(ahSync).catch(() => { ahStand = "fehler"; ahStatus(); });
+}
+
 const ahEsc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ahMap = t => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(t);
 
@@ -26,14 +86,15 @@ function ahImport(body, text) {
   body.appendChild(l);
 }
 
-function ahView() { AH.les = null; AH.tab = "tb"; ahDraw(); }
+function ahView() { AH.les = null; AH.tab = "tb"; AH.tb = null; ahDraw(); ahStart(); }
 
 function ahDraw() {
   const k = +ahGet("klasse") || 0;
   app.innerHTML = `<section class="hero"><h1>Kurs 10</h1><p>Ausbildungshilfe</p></section>
     <div class="ah-tabs">${[["tb", "Tagesbefehl"], ["lek", "Lektionen"], ["not", "Notizen"]].map(t => `<button class="${AH.tab === t[0] && !AH.les ? "on" : ""}" data-t="${t[0]}">${t[1]}</button>`).join("")}</div>
     <label class="ah-kl">Meine Klasse <select>${[0, 1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${n === k ? " selected" : ""}>${n || "–"}</option>`).join("")}</select></label>
-    <div id="ah-body"></div>`;
+    <div id="ah-body"></div><p class="sinfo" id="ah-sync"></p>`;
+  ahStatus();
   app.querySelectorAll(".ah-tabs button").forEach(b => b.onclick = () => { AH.tab = b.dataset.t; AH.les = null; ahDraw(); });
   app.querySelector(".ah-kl select").onchange = e => { ahSet("klasse", e.target.value); ahDraw(); };
   const body = document.getElementById("ah-body");
@@ -44,7 +105,7 @@ function ahOpen(n, info) { AH.les = n; AH.info = info || null; ahDraw(); window.
 
 function ahPlan(body) {
   const tb = ahTagesbefehl();
-  if (!tb) { body.innerHTML = ""; ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Er bleibt nur auf diesem Gerät."); return; }
+  if (!tb) { body.innerHTML = ""; ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Angemeldet wird er mit deinem Konto synchronisiert."); return; }
   const k = +ahGet("klasse") || 0;
   body.innerHTML = "";
   ["d1", "d2"].forEach(id => {
@@ -80,7 +141,7 @@ function ahListe(body) {
 
 function ahNotizFeld(n) {
   const t = document.createElement("textarea");
-  t.className = "ah-note"; t.rows = 5; t.placeholder = "Meine Notizen (bleiben auf diesem Gerät)"; t.value = ahGet("note-" + n);
+  t.className = "ah-note"; t.rows = 5; t.placeholder = "Meine Notizen"; t.value = ahGet("note-" + n);
   t.oninput = () => ahSet("note-" + n, t.value);
   return t;
 }

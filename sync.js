@@ -111,6 +111,9 @@ const FWZ = (function () {
   api.log = async n => { const s = await db().collection("fwz_log").orderBy("last", "desc").limit(n || 120).get(); return s.docs.map(d => Object.assign({ id: d.id }, d.data())); };
   api.clearLog = async days => { const s = await db().collection("fwz_log").where("last", "<", Date.now() - days * 864e5).get(); for (const d of s.docs) await d.ref.delete(); return s.size; };
   api.devices = async () => { const s = await db().collection("fwz_presence").get(); return s.docs.map(d => Object.assign({ id: d.id, me: d.id === devId() }, d.data())); };
+  /* Ausbildungshilfe: eigenes Dokument lesen, zusammenführen und speichern */
+  api.syncAh = merge => { const ref = db().collection("fwz_ah").doc(api.user.uid);
+    return db().runTransaction(async tx => { const s = await tx.get(ref), r = merge(s.exists ? JSON.parse(s.data().data) : {}); if (r.push) tx.set(ref, { data: JSON.stringify(r.data), updatedAt: Date.now() }); }); };
   api.delDevice = id => db().collection("fwz_presence").doc(id).delete();
   api.getCfg = async () => { const s = await db().collection("fwz_config").doc("main").get(); return s.exists ? JSON.parse(s.data().data) : null; };
   api.getAdl = async () => { const s = await db().collection("fwz_config").doc("adl").get(); return s.exists ? JSON.parse(s.data().data) : null; };
