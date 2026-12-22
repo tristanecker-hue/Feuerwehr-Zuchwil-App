@@ -107,7 +107,8 @@ function ahPlan(body) {
   const tb = ahTagesbefehl();
   if (!tb) { body.innerHTML = ""; ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Angemeldet wird er mit deinem Konto synchronisiert."); return; }
   const k = +ahGet("klasse") || 0;
-  body.innerHTML = "";
+  body.innerHTML = k ? '<p class="sinfo">Antippbar sind nur die Lektionen der Klasse ' + k + '.</p>'
+    : '<p class="sinfo">Wähle oben deine Klasse – dann lassen sich nur noch deine Lektionen antippen.</p>';
   ["d1", "d2"].forEach(id => {
     const p = tb.plan[id], sheet = document.createElement("div");
     sheet.className = "ah-sheet";
@@ -117,7 +118,10 @@ function ahPlan(body) {
       h += `<tr class="${r[3] ? "yellow" : ""}"><td>${ahEsc(r[0]).replace(" – ", "<br>")}</td>`;
       if (Array.isArray(r[1])) {
         const span = 6 / r[1].length;
-        r[1].forEach((c, i) => { h += `<td colspan="${span}" class="${k > i * span && k <= (i + 1) * span ? "mine" : ""}"><button data-r="${ri}" data-i="${i}">L ${ahEsc(c[0])} /<br>${ahEsc(c[1])}${c[2] ? "<br>" + ahEsc(c[2]) : ""}</button></td>`; });
+        r[1].forEach((c, i) => {
+          const mein = k > i * span && k <= (i + 1) * span, zu = k > 0 && !mein;
+          h += `<td colspan="${span}" class="${mein ? "mine" : ""}"><button data-r="${ri}" data-i="${i}"${zu ? " disabled" : ""}>L ${ahEsc(c[0])} /<br>${ahEsc(c[1])}${c[2] ? "<br>" + ahEsc(c[2]) : ""}</button></td>`;
+        });
       } else h += `<td colspan="6" class="all">${ahEsc(r[1])}<span>${ahEsc(r[2])}</span></td>`;
       h += "</tr>";
     });
