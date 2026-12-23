@@ -1,4 +1,4 @@
-const APP_VERSION = "1.341";
+const APP_VERSION = "1.342";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -4759,6 +4759,42 @@ const K10FILES = [
   { l: 15, n: "L15 Übung «Factum».docx", e: "k10/l15-uebung-factum.enc", s: 50499 },
   { l: 15, n: "L15 Übung «Factum».pdf", e: "k10/l15-uebung-factum-pdf.enc", s: 58507 }
 ];
+const K20FILES = [
+  { l: 0, n: "Arbeitsplätze Biberist (Pläne).pdf", e: "k20/arbeitsplaetze-plan.enc", s: 3786932 },
+  { l: 0, n: "Arbeitsplätze Biberist (Fotos).pdf", e: "k20/arbeitsplaetze-fotos.enc", s: 2831820 },
+  { l: 1, n: "L01 SL-SLS.docx", e: "k20/l01-sl-sls.enc", s: 153837 },
+  { l: 1, n: "L01 SL-SLS.pdf", e: "k20/l01-sl-sls-pdf.enc", s: 60706 },
+  { l: 2, n: "L02.1 Absturzsicherung – Rückhalten.docx", e: "k20/l02a-absturz.enc", s: 153903 },
+  { l: 2, n: "L02.1 Absturzsicherung – Rückhalten.pdf", e: "k20/l02a-absturz-pdf.enc", s: 65376 },
+  { l: 2, n: "L02.1 Plakate Grundlagen Absturzsicherung.pdf", e: "k20/l02a-plakate.enc", s: 907298 },
+  { l: 2, n: "L02.2 Rettungen von Personen über Leiter.docx", e: "k20/l02b-rettung-leiter.enc", s: 5046529 },
+  { l: 2, n: "L02.2 Rettungen von Personen über Leiter.pdf", e: "k20/l02b-rettung-leiter-pdf.enc", s: 956565 },
+  { l: 3, n: "L03 Leitungsbau.docx", e: "k20/l03-leitungsbau.enc", s: 154966 },
+  { l: 3, n: "L03 Leitungsbau.pdf", e: "k20/l03-leitungsbau-pdf.enc", s: 64437 },
+  { l: 4, n: "L04 MS ab Gewässer.docx", e: "k20/l04-ms-gewaesser.enc", s: 155277 },
+  { l: 4, n: "L04 MS ab Gewässer.pdf", e: "k20/l04-ms-gewaesser-pdf.enc", s: 65038 },
+  { l: 5, n: "L05 MS ab Hydrant.docx", e: "k20/l05-ms-hydrant.enc", s: 154443 },
+  { l: 5, n: "L05 MS ab Hydrant.pdf", e: "k20/l05-ms-hydrant-pdf.enc", s: 60667 },
+  { l: 6, n: "L06 Kommunikation.docx", e: "k20/l06-kommunikation.enc", s: 340402 },
+  { l: 6, n: "L06 Kommunikation.pdf", e: "k20/l06-kommunikation-pdf.enc", s: 165580 },
+  { l: 6, n: "L06 Schiffeversenken.docx", e: "k20/l06-schiffe.enc", s: 316598 },
+  { l: 6, n: "L06 Schiffeversenken.pdf", e: "k20/l06-schiffe-pdf.enc", s: 247543 },
+  { l: 6, n: "L06 Funkübung.xlsx", e: "k20/l06-funkuebung.enc", s: 79587 },
+  { l: 6, n: "L06 Funkübung.pdf", e: "k20/l06-funkuebung-pdf.enc", s: 53405 },
+  { l: 7, n: "L07 TLF.docx", e: "k20/l07-tlf.enc", s: 153405 },
+  { l: 7, n: "L07 TLF.pdf", e: "k20/l07-tlf-pdf.enc", s: 59468 },
+  { l: 8, n: "L08 Lüften.docx", e: "k20/l08-lueften.enc", s: 539076 },
+  { l: 8, n: "L08 Lüften.pdf", e: "k20/l08-lueften-pdf.enc", s: 365901 },
+  { l: 9, n: "L09 Einsatzort sichern.docx", e: "k20/l09-einsatzort.enc", s: 154763 },
+  { l: 9, n: "L09 Einsatzort sichern.pdf", e: "k20/l09-einsatzort-pdf.enc", s: 61849 },
+  { l: 10, n: "L10 Nothilfe.docx", e: "k20/l10-nothilfe.enc", s: 1021920 },
+  { l: 10, n: "L10 Nothilfe.pdf", e: "k20/l10-nothilfe-pdf.enc", s: 544346 },
+  { l: 11, n: "L11 Kleinlöschgeräte.docx", e: "k20/l11-kleinloeschgeraete.enc", s: 152427 },
+  { l: 11, n: "L11 Kleinlöschgeräte.pdf", e: "k20/l11-kleinloeschgeraete-pdf.enc", s: 63484 },
+  { l: 12, n: "L12 Übung «Mosaik».docx", e: "k20/l12-uebung-mosaik.enc", s: 154917 },
+  { l: 12, n: "L12 Übung «Mosaik».pdf", e: "k20/l12-uebung-mosaik-pdf.enc", s: 71229 }
+];
+const k20Fix = () => K20FILES.map((f, i) => ({ id: "k20f" + i, mod: "kurs20", ch: "k20", name: f.n, size: f.s, added: 0, fix: i + 1, enc: f.e, lek: f.l }));
 const K10CACHE = {};
 async function k10Load(f, m) {
   if (K10CACHE[f.enc]) return K10CACHE[f.enc];
@@ -4838,6 +4874,7 @@ async function lektionen(m, el) {
     else { el.innerHTML = '<div class="note">Der Speicher im Browser ist nicht verfügbar (z. B. im privaten Modus). Lektionen können hier nicht abgelegt werden.</div>'; return; }
   }
   if (m.id === "kurs10") files = k10Fix().concat(files);
+  if (m.id === "kurs20") files = k20Fix().concat(files);
   if (!state.lc) {
     el.innerHTML = '<div class="note">' + (FWZ.user ? 'Angemeldet als <b>' + esc(FWZ.label()) + '</b>. Lektionen sind für alle angemeldeten Mitglieder sichtbar. <button class="linkbtn" id="lgx">Abmelden</button>' : 'Lege hier PDF- oder Word-Lektionen pro Kapitel ab. Ohne Anmeldung bleiben sie nur auf diesem Gerät.') + (cloudErr ? '<br><b>' + cloudErr + '</b>' : '') + '</div><div class="grid">' + chs.map(c => {
       const n = files.filter(f => f.ch === c.k).length;
