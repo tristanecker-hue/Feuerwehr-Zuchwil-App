@@ -76,7 +76,7 @@ function ahCheck(t) {
   return d;
 }
 const ahKlassen = () => +((ahTagesbefehl() || {}).klassen) || 6;
-const AH_SEED_V = { "10": 2, "20": 1 };
+const AH_SEED_V = { "10": 3, "20": 2 };
 const AHTBSEED = {};
 /* mitgelieferter Tagesbefehl (verschluesselt) */
 async function ahTbSeed() {
@@ -151,7 +151,7 @@ function ahPlan(body) {
   ["d1", "d2"].forEach(id => {
     const p = tb.plan[id], sheet = document.createElement("div");
     sheet.className = "ah-sheet";
-    let h = `<div class="ah-head"><b>${AH.kurs === "20" ? "Fachausbildung 20" : "Basisausbildung 10"} / Solothurn<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
+    let h = `<div class="ah-head"><b>${AH.kurs === "20" ? "Fachausbildung 20" : "Basisausbildung 10"}${tb.ort ? " " + ahEsc(tb.ort) : ""}<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
       <table class="${K > 6 ? "eng" : ""}"><tr class="th"><th>Zeit</th>${Array.from({ length: K }, (_, i) => i + 1).map(n => `<th class="${k === n ? "mine" : ""}">Klasse<br>${n}</th>`).join("")}</tr>`;
     p.rows.forEach((r, ri) => {
       h += `<tr class="${r[3] ? "yellow" : ""}"><td>${ahEsc(r[0]).replace(" – ", "<br>")}</td>`;
@@ -164,7 +164,7 @@ function ahPlan(body) {
         });
       } else {
         const z = Array.isArray(r[2]) ? r[2] : ["", r[2]];
-        h += `<td colspan="${K}" class="all"><span>${ahEsc(r[1])}</span><span class="mi">${ahEsc(z[0])}</span><span>${ahEsc(z[1])}</span></td>`;
+        h += `<td colspan="${K}" class="all"><div class="allrow"><span>${ahEsc(r[1])}</span><span class="mi">${ahEsc(z[0])}</span><span>${ahEsc(z[1])}</span></div></td>`;
       }
       h += "</tr>";
     });
