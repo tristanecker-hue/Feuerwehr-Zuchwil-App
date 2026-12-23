@@ -264,21 +264,35 @@ const AH_BW = {
   13: ["6.13", "6.13.3"],
   14: ["10.2.1", "10.2.6|10.2.8"]
 };
+const AH_BW20 = {
+  1: ["5.11.2", "5.11.6", "5.11.7"],
+  2: ["5.11.8", "10.2.1", "10.2.2", "10.2.3", "10.2.6"],
+  3: ["6.8", "6.8.2", "6.8.4", "6.8.5"],
+  4: ["6.13", "6.13.1", "6.13.3"],
+  5: ["6.13", "6.13.1", "6.13.2"],
+  6: ["4.1", "4.3#ohne 4.3.2"],
+  7: ["6.12"],
+  8: ["8.1.1", "8.1.2", "8.3.1"],
+  9: ["1.5", "1.6"],
+  11: ["6.3", "6.4#ohne CAFS", "6.5", "6.11.1", "6.11.5", "6.11.6"]
+};
+const ahBwTab = () => (AH.kurs === "20" ? AH_BW20 : AH_BW);
 const ahToc = () => (window.RGTOC || {}).basis || [];
 /* Ziffer im Inhaltsverzeichnis suchen, sonst die übergeordnete Ziffer (nie die blosse Kapitelnummer) */
 function ahBwRes(e) {
-  const teil = String(e).split("|"), z = teil[0], alt = teil[1] || "";
+  const roh = String(e).split("#"), hin = roh[1] || "";
+  const teil = roh[0].split("|"), z = teil[0], alt = teil[1] || "";
   const toc = ahToc();
   let r = toc.find(x => x[0] === z);
-  if (r) return { z, alt, num: r[0], t: r[1], p: r[2], ex: true };
+  if (r) return { z, alt, hin, num: r[0], t: r[1], p: r[2], ex: true };
   let q = z;
   while (q.indexOf(".") > 0) {
     q = q.slice(0, q.lastIndexOf("."));
     if (q.indexOf(".") < 0) break;
     r = toc.find(x => x[0] === q);
-    if (r) return { z, alt, num: r[0], t: r[1], p: r[2], ex: false };
+    if (r) return { z, alt, hin, num: r[0], t: r[1], p: r[2], ex: false };
   }
-  return { z, alt, num: z, t: "", p: 0, ex: false };
+  return { z, alt, hin, num: z, t: "", p: 0, ex: false };
 }
 const ahBwBis = p2 => { let n = 0; ahToc().forEach(x => { if (x[2] > p2 && (!n || x[2] < n)) n = x[2]; }); return n ? Math.max(p2, Math.min(p2 + 2, n - 1)) : p2; };
 let AHRGDOC = null;
@@ -316,7 +330,8 @@ async function ahBwSeiten(r, box, n) {
   box.innerHTML = '<p class="sinfo">Lade Reglement …</p>';
   try {
     const doc = await ahRgDoc(box);
-    box.innerHTML = r.alt ? '<p class="foot">In der Lektion steht BW ' + ahEsc(r.alt) + ' – das ist die Nummer der alten Ausgabe.</p>' : "";
+    box.innerHTML = (r.alt ? '<p class="foot">In der Lektion steht BW ' + ahEsc(r.alt) + ' – das ist die Nummer der alten Ausgabe.</p>' : "")
+      + (r.hin ? '<p class="foot">Laut Lektion: ' + ahEsc(r.hin) + '.</p>' : "");
     const bis = Math.min(ahBwBis(r.p), doc.numPages);
     const hin = box.innerHTML;
     const seiten = document.createElement("div");
@@ -333,8 +348,7 @@ async function ahBwSeiten(r, box, n) {
   } catch (e) { box.innerHTML = '<div class="note">Das Reglement konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
 }
 function ahBasis(n, box) {
-  if (AH.kurs !== "10") return;
-  const refs = (AH_BW[n] || []).map(ahBwRes);
+  const refs = (ahBwTab()[n] || []).map(ahBwRes);
   if (!refs.length) { box.innerHTML = ""; return; }
   const seen = {};
   box.innerHTML = '<h3 class="zh">Basiswissen zur Lektion</h3><p class="foot">Die Ziffern, die in der Lektion unter «Hinweise / Hilfen» stehen. Antippen zeigt die Seite aus dem Reglement Basiswissen.</p>'
