@@ -1,8 +1,12 @@
 /* Ausbildungshilfe Kurs 10: Tagesbefehl, Lektionen, Notizen.
    Der Tagesbefehl wird als Datei geladen; angemeldet wird er mit dem eigenen Konto synchronisiert. */
-const AH = { tab: "tb", les: null, info: null, tb: null, urls: [] };
+const AH = { kurs: "10", tab: "tb", les: null, info: null, tb: null, urls: [] };
+const ahN = k => (AH.kurs === "20" ? "k20:" : "") + k;
+const ahLEK = () => (AH.kurs === "20" ? K20LEK : K10LEK);
+const ahFILES = () => (AH.kurs === "20" ? K20FILES : K10FILES);
 /* Speicher je Konto; ohne Anmeldung auf dem Gerät. t = Zeit der letzten Änderung. */
-const AH_KEYS = ["klasse", "tb"].concat(Array.from({ length: 15 }, (_, i) => "note-" + (i + 1)));
+const AH_BASE = ["klasse", "tb"].concat(Array.from({ length: 15 }, (_, i) => "note-" + (i + 1)));
+const AH_KEYS = AH_BASE.concat(AH_BASE.map(k => "k20:" + k));
 const ahLs = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const ahPut = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function ahUid() {
@@ -12,7 +16,7 @@ function ahUid() {
 }
 const ahKey = (k, u) => "fwz-ah-" + ((u === undefined ? ahUid() : u) ? (u === undefined ? ahUid() : u) + ":" : "") + k;
 const ahGet = k => ahLs(ahKey(k)) || "";
-function ahSet(k, v) { ahPut(ahKey(k), v); ahPut(ahKey(k) + ":t", Date.now()); if (k === "tb") AH.tb = null; ahSpaeter(); }
+function ahSet(k, v) { ahPut(ahKey(k), v); ahPut(ahKey(k) + ":t", Date.now()); if (k === "tb" || k === "k20:tb") AH.tb = null; ahSpaeter(); }
 
 let ahTimer = null, ahStand = "";
 function ahSpaeter() { ahStand = "offen"; ahStatus(); clearTimeout(ahTimer); ahTimer = setTimeout(ahSync, 1500); }
@@ -72,25 +76,26 @@ function ahCheck(t) {
   return d;
 }
 const ahKlassen = () => +((ahTagesbefehl() || {}).klassen) || 6;
-let AHTBSEED;
+const AH_SEED_V = { "10": 2, "20": 1 };
+const AHTBSEED = {};
 /* mitgelieferter Tagesbefehl (verschluesselt) */
 async function ahTbSeed() {
-  if (AHTBSEED !== undefined) return AHTBSEED;
-  AHTBSEED = null;
-  if (!window.FWZ_CODE) { AHTBSEED = undefined; return null; }
+  const kurs = AH.kurs;
+  if (AHTBSEED[kurs]) return AHTBSEED[kurs];
+  if (!window.FWZ_CODE) return null;
   try {
-    const r = await fetch("tb10.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const r = await fetch("tb" + kurs + ".enc?v=" + APP_VERSION); if (!r.ok) return null;
     const raw = new Uint8Array(await r.arrayBuffer());
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
     const t = new TextDecoder().decode(pt);
     ahCheck(t);
-    return AHTBSEED = t;
+    return AHTBSEED[kurs] = t;
   } catch (e) { return null; }
 }
 function ahTagesbefehl() {
-  if (!AH.tb && ahGet("tb")) { try { AH.tb = ahCheck(ahGet("tb")); } catch (e) {} }
+  if (!AH.tb && ahGet(ahN("tb"))) { try { AH.tb = ahCheck(ahGet(ahN("tb"))); } catch (e) {} }
   return AH.tb;
 }
 function ahImport(body, text) {
@@ -98,23 +103,23 @@ function ahImport(body, text) {
   l.className = "ah-imp"; l.innerHTML = `<span>${text}</span><input type="file" accept=".json,application/json">`;
   l.querySelector("input").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const t = await f.text(); AH.tb = ahCheck(t); ahSet("tb", t); ahDraw(); }
+    try { const t = await f.text(); AH.tb = ahCheck(t); ahSet(ahN("tb"), t); ahDraw(); }
     catch (err) { l.querySelector("span").textContent = "Diese Datei ist kein Tagesbefehl. Bitte tagesbefehl.json wählen."; }
   };
   body.appendChild(l);
 }
 
-function ahView() { AH.les = null; AH.tab = "tb"; AH.tb = null; ahDraw(); ahStart(); }
+function ahView(kurs) { AH.kurs = kurs === "20" ? "20" : "10"; AH.les = null; AH.tab = "tb"; AH.tb = null; ahDraw(); ahStart(); }
 
 function ahDraw() {
-  const k = +ahGet("klasse") || 0, KZ = ahKlassen();
-  app.innerHTML = `<section class="hero"><h1>Kurs 10</h1><p>Ausbildungshilfe</p></section>
+  const k = +ahGet(ahN("klasse")) || 0, KZ = ahKlassen();
+  app.innerHTML = `<section class="hero"><h1>Kurs ${AH.kurs}</h1><p>Ausbildungshilfe</p></section>
     <div class="ah-tabs">${[["tb", "Tagesbefehl"], ["lek", "Lektionen"], ["not", "Notizen"]].map(t => `<button class="${AH.tab === t[0] && !AH.les ? "on" : ""}" data-t="${t[0]}">${t[1]}</button>`).join("")}</div>
     <label class="ah-kl">Meine Klasse <select>${Array.from({ length: KZ + 1 }, (_, n) => n).map(n => `<option value="${n}"${n === k ? " selected" : ""}>${n || "–"}</option>`).join("")}</select></label>
     <div id="ah-body"></div><p class="sinfo" id="ah-sync"></p>`;
   ahStatus();
   app.querySelectorAll(".ah-tabs button").forEach(b => b.onclick = () => { AH.tab = b.dataset.t; AH.les = null; ahDraw(); });
-  app.querySelector(".ah-kl select").onchange = e => { ahSet("klasse", e.target.value); ahDraw(); };
+  app.querySelector(".ah-kl select").onchange = e => { ahSet(ahN("klasse"), e.target.value); ahDraw(); };
   const body = document.getElementById("ah-body");
   if (AH.les) ahLektion(body); else if (AH.tab === "tb") ahPlan(body); else if (AH.tab === "lek") ahListe(body); else ahNotizen(body);
 }
@@ -126,20 +131,23 @@ function ahPlan(body) {
   if (!tb) {
     body.innerHTML = '<p class="sinfo">Lade Tagesbefehl …</p>';
     ahTbSeed().then(t => {
-      if (ahGet("tb")) return;
-      if (t) { ahSet("tb", t); ahDraw(); return; }
+      if (ahGet(ahN("tb"))) return;
+      if (t) { ahSet(ahN("tb"), t); ahDraw(); return; }
       body.innerHTML = "";
       ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Angemeldet wird er mit deinem Konto synchronisiert.");
     });
     return;
   }
-  const k = +ahGet("klasse") || 0, K = ahKlassen();
+  if (tb.seed && tb.seed < (AH_SEED_V[AH.kurs] || 1)) {
+    ahTbSeed().then(t => { if (t) { ahSet(ahN("tb"), t); ahDraw(); } });
+  }
+  const k = +ahGet(ahN("klasse")) || 0, K = ahKlassen();
   body.innerHTML = k ? '<p class="sinfo">Antippbar sind nur die Lektionen der Klasse ' + k + '.</p>'
     : '<p class="sinfo">Wähle oben deine Klasse – dann lassen sich nur noch deine Lektionen antippen.</p>';
   ["d1", "d2"].forEach(id => {
     const p = tb.plan[id], sheet = document.createElement("div");
     sheet.className = "ah-sheet";
-    let h = `<div class="ah-head"><b>Basisausbildung 10 / Solothurn<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
+    let h = `<div class="ah-head"><b>${AH.kurs === "20" ? "Fachausbildung 20" : "Basisausbildung 10"} / Solothurn<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
       <table class="${K > 6 ? "eng" : ""}"><tr class="th"><th>Zeit</th>${Array.from({ length: K }, (_, i) => i + 1).map(n => `<th class="${k === n ? "mine" : ""}">Klasse<br>${n}</th>`).join("")}</tr>`;
     p.rows.forEach((r, ri) => {
       h += `<tr class="${r[3] ? "yellow" : ""}"><td>${ahEsc(r[0]).replace(" – ", "<br>")}</td>`;
@@ -173,30 +181,30 @@ function ahPlan(body) {
   std.onclick = async () => {
     std.disabled = true;
     const t = await ahTbSeed();
-    if (t) { ahSet("tb", t); ahDraw(); } else { std.textContent = "Mitgelieferter Tagesbefehl nicht verfügbar"; }
+    if (t) { ahSet(ahN("tb"), t); ahDraw(); } else { std.textContent = "Mitgelieferter Tagesbefehl nicht verfügbar"; }
   };
   body.appendChild(std);
 }
 
-const ahHat = n => !!ahGet("note-" + n).trim();
+const ahHat = n => !!ahGet(ahN("note-" + n)).trim();
 function ahListe(body) {
-  body.innerHTML = `<div class="menu">${Object.keys(K10LEK).map(n => `<button class="mbtn ah-les" data-n="${n}">L ${n} · ${ahEsc(K10LEK[n])}${ahHat(n) ? " ●" : ""}</button>`).join("")}<button class="mbtn" id="ah-alle">Alle Dateien (Word, eigene)</button></div>`;
+  body.innerHTML = `<div class="menu">${Object.keys(ahLEK()).map(n => `<button class="mbtn ah-les" data-n="${n}">L ${n} · ${ahEsc(ahLEK()[n])}${ahHat(n) ? " ●" : ""}</button>`).join("")}<button class="mbtn" id="ah-alle">Alle Dateien (Word, eigene)</button></div>`;
   body.querySelectorAll(".ah-les").forEach(b => b.onclick = () => ahOpen(+b.dataset.n));
-  document.getElementById("ah-alle").onclick = () => { state.lc = "k10"; lesView(); window.scrollTo(0, 0); };
+  document.getElementById("ah-alle").onclick = () => { state.lc = "k" + AH.kurs; lesView(); window.scrollTo(0, 0); };
 }
 
 function ahNotizFeld(n) {
   const t = document.createElement("textarea");
-  t.className = "ah-note"; t.rows = 5; t.placeholder = "Meine Notizen"; t.value = ahGet("note-" + n);
-  t.oninput = () => ahSet("note-" + n, t.value);
+  t.className = "ah-note"; t.rows = 5; t.placeholder = "Meine Notizen"; t.value = ahGet(ahN("note-" + n));
+  t.oninput = () => ahSet(ahN("note-" + n), t.value);
   return t;
 }
 
 function ahNotizen(body) {
-  Object.keys(K10LEK).forEach(n => {
+  Object.keys(ahLEK()).forEach(n => {
     const d = document.createElement("details");
     d.className = "lgrp";
-    d.innerHTML = `<summary><span>L ${n} · ${ahEsc(K10LEK[n])}</span><b>${ahHat(n) ? "●" : ""}</b></summary>`;
+    d.innerHTML = `<summary><span>L ${n} · ${ahEsc(ahLEK()[n])}</span><b>${ahHat(n) ? "●" : ""}</b></summary>`;
     d.appendChild(ahNotizFeld(n)); body.appendChild(d);
   });
 }
@@ -320,11 +328,12 @@ async function ahBwSeiten(r, box, n) {
     seiten.querySelectorAll("canvas").forEach(c => { c.style.cursor = "zoom-in"; c.onclick = () => ahBwVoll(doc, r.p, bis); });
     const b = document.createElement("button");
     b.className = "mbtn"; b.textContent = "Im Reglement weiterlesen · S. " + r.p;
-    b.onclick = () => rgJump("basis", r.p, () => { aoGo("k10"); AH.tab = "les"; AH.les = n; ahDraw(); window.scrollTo(0, 0); });
+    b.onclick = () => rgJump("basis", r.p, () => { aoGo("k" + AH.kurs); AH.tab = "les"; AH.les = n; ahDraw(); window.scrollTo(0, 0); });
     box.appendChild(b);
   } catch (e) { box.innerHTML = '<div class="note">Das Reglement konnte nicht geladen werden (offline und noch nie geöffnet?).</div>'; }
 }
 function ahBasis(n, box) {
+  if (AH.kurs !== "10") return;
   const refs = (AH_BW[n] || []).map(ahBwRes);
   if (!refs.length) { box.innerHTML = ""; return; }
   const seen = {};
@@ -343,8 +352,8 @@ function ahBasis(n, box) {
 }
 
 function ahLektion(body) {
-  const n = AH.les, i = AH.info, files = K10FILES.filter(f => f.l === n && /\.pdf$/i.test(f.n));
-  body.innerHTML = `<button class="mbtn" id="ah-zur">← Zurück</button><h2>L ${n} · ${ahEsc(K10LEK[n])}</h2>
+  const n = AH.les, i = AH.info, files = ahFILES().filter(f => f.l === n && /\.pdf$/i.test(f.n));
+  body.innerHTML = `<button class="mbtn" id="ah-zur">← Zurück</button><h2>L ${n} · ${ahEsc(ahLEK()[n])}</h2>
     ${i ? `<div class="note"><b>${ahEsc(i.zeit)}</b> · Klasse ${ahEsc(i.klasse)}<br>${ahEsc(i.ort)}<br><a class="lnk" href="${ahMap(i.query)}" target="_blank" rel="noopener">📍 In Google Maps öffnen</a></div>` : ""}
     <div id="ah-pdf"></div><div id="ah-hilf"></div><div id="ah-bw"></div><h3 class="zh">Meine Notizen</h3>`;
   document.getElementById("ah-zur").onclick = () => { AH.les = null; ahDraw(); };

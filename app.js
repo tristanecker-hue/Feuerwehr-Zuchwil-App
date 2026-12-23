@@ -1,4 +1,4 @@
-const APP_VERSION = "1.342";
+const APP_VERSION = "1.343";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -4724,6 +4724,7 @@ const KMOD = { k10: { id: "kurs10", chs: [{ k: "k10", n: "Kurs 10" }], sections:
 /* ---------- Kurs 10: Lektionen fest in der App (verschlüsselt), pro Lektion ein Ordner ---------- */
 const K10LEK = {1: "Persönliche Ausrüstung, Bindungen, Bremsen, Knoten", 2: "Kommunikation", 3: "Einsatzort sichern", 4: "Rettungsmittel Leitern (Anlernstufe)", 5: "Rettungsmittel Leitern (Festigungsstufe)", 6: "Handhabung technischer Geräte", 7: "Kleinlöschgeräte", 8: "Personenrettung und Transport", 9: "Leitungsbau", 10: "Verbraucher", 11: "TLF (Anlernstufe)", 12: "TLF (Festigungsstufe)", 13: "MS ab Gewässer", 14: "Absturzsicherung – Rückhalten", 15: "Übung «Factum»"};
 const K10FILES = [
+  { l: 0, n: "Arbeitsplätze Luterbach 8./9. Mai 2026.pdf", e: "k10/arbeitsplaetze.enc", s: 8234962 },
   { l: 1, n: "L01 Ausrüstung und Bindungen.docx", e: "k10/l01-ausruestung.enc", s: 45326 },
   { l: 1, n: "L01 Ausrüstung und Bindungen.pdf", e: "k10/l01-ausruestung-pdf.enc", s: 57229 },
   { l: 2, n: "L02 Kommunikation.docx", e: "k10/l02-kommunikation.enc", s: 45756 },
@@ -4759,6 +4760,7 @@ const K10FILES = [
   { l: 15, n: "L15 Übung «Factum».docx", e: "k10/l15-uebung-factum.enc", s: 50499 },
   { l: 15, n: "L15 Übung «Factum».pdf", e: "k10/l15-uebung-factum-pdf.enc", s: 58507 }
 ];
+const K20LEK = {1: "Rettungsmittel Leitern (SL / SLS)", 2: "Personenrettung über Leitern, Bindungen, Knoten, Absturzsicherung", 3: "Leitungsbau", 4: "MS ab Gewässer", 5: "MS ab Hydrant", 6: "Kommunikation", 7: "TLF", 8: "Lüften", 9: "Einsatzort sichern", 10: "Nothilfe", 11: "Kleinlöschgeräte", 12: "Übung «Mosaik»"};
 const K20FILES = [
   { l: 0, n: "Arbeitsplätze Biberist (Pläne).pdf", e: "k20/arbeitsplaetze-plan.enc", s: 3786932 },
   { l: 0, n: "Arbeitsplätze Biberist (Fotos).pdf", e: "k20/arbeitsplaetze-fotos.enc", s: 2831820 },
@@ -4837,7 +4839,8 @@ function lesSec(secs, n) {
   return best;
 }
 function lesGroups(m, c, mine, rowH) {
-  if (m.id === "kurs10") {
+  if (m.id === "kurs10" || m.id === "kurs20") {
+    const KURS = m.id === "kurs20" ? "k20" : "k10", LEK = m.id === "kurs20" ? K20LEK : K10LEK;
     state.lfo = state.lfo || new Set();
     const num = f => f.lek || (/(?:^|[^\d])L\s?(\d{1,2})/i.test(f.name) ? +/(?:^|[^\d])L\s?(\d{1,2})/i.exec(f.name)[1] : 0);
     const grp = new Map(), other = [];
@@ -4845,7 +4848,7 @@ function lesGroups(m, c, mine, rowH) {
     const ord = (a, b) => (a.fix || 99) - (b.fix || 99) || (b.added || 0) - (a.added || 0) || a.name.localeCompare(b.name, "de", { numeric: true });
     const fold = (key, title, fs) => `<details class="lfold" data-k="${esc(key)}"${state.lfo.has(key) ? " open" : ""}><summary><span>${esc(title)}</span><b>${fs.length}</b></summary><div class="lfbody">${fs.sort(ord).map(rowH).join("")}</div></details>`;
     const two = n => (n < 10 ? "0" : "") + n;
-    return [...grp.keys()].sort((a, b) => a - b).map(n => fold("k10:" + n, "Lektion " + two(n) + (K10LEK[n] ? " · " + K10LEK[n] : ""), grp.get(n))).join("") + (other.length ? fold("k10:_", "Weitere Dateien", other) : "");
+    return (other.length ? fold(KURS + ":_", KURS === "k20" ? "Arbeitsplätze und Weiteres" : "Weitere Dateien", other) : "") + [...grp.keys()].sort((a, b) => a - b).map(n => fold(KURS + ":" + n, "Lektion " + two(n) + (LEK[n] ? " · " + LEK[n] : ""), grp.get(n))).join("");
   }
   if (m.id === "vorlagen") {
     state.lfo = state.lfo || new Set();
