@@ -103,7 +103,11 @@ function ahImport(body, text) {
   l.className = "ah-imp"; l.innerHTML = `<span>${text}</span><input type="file" accept=".json,application/json">`;
   l.querySelector("input").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const t = await f.text(); AH.tb = ahCheck(t); ahSet(ahN("tb"), t); ahDraw(); }
+    try {
+      const t = await f.text(); const d = ahCheck(t);
+      d.seed = AH_SEED_V[AH.kurs] || 1;
+      AH.tb = d; ahSet(ahN("tb"), JSON.stringify(d)); ahDraw();
+    }
     catch (err) { l.querySelector("span").textContent = "Diese Datei ist kein Tagesbefehl. Bitte tagesbefehl.json wählen."; }
   };
   body.appendChild(l);
@@ -138,7 +142,7 @@ function ahPlan(body) {
     });
     return;
   }
-  if (tb.seed && tb.seed < (AH_SEED_V[AH.kurs] || 1)) {
+  if (!tb.seed || tb.seed < (AH_SEED_V[AH.kurs] || 1)) {
     ahTbSeed().then(t => { if (t) { ahSet(ahN("tb"), t); ahDraw(); } });
   }
   const k = +ahGet(ahN("klasse")) || 0, K = ahKlassen();
