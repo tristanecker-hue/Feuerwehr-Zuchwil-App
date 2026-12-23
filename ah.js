@@ -71,6 +71,24 @@ function ahCheck(t) {
   if (!d || !d.places || !d.plan || !d.plan.d1 || !d.plan.d2) throw new Error("format");
   return d;
 }
+const ahKlassen = () => +((ahTagesbefehl() || {}).klassen) || 6;
+let AHTBSEED;
+/* mitgelieferter Tagesbefehl (verschluesselt) */
+async function ahTbSeed() {
+  if (AHTBSEED !== undefined) return AHTBSEED;
+  AHTBSEED = null;
+  if (!window.FWZ_CODE) { AHTBSEED = undefined; return null; }
+  try {
+    const r = await fetch("tb10.enc?v=" + APP_VERSION); if (!r.ok) return null;
+    const raw = new Uint8Array(await r.arrayBuffer());
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(window.FWZ_CODE), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    const t = new TextDecoder().decode(pt);
+    ahCheck(t);
+    return AHTBSEED = t;
+  } catch (e) { return null; }
+}
 function ahTagesbefehl() {
   if (!AH.tb && ahGet("tb")) { try { AH.tb = ahCheck(ahGet("tb")); } catch (e) {} }
   return AH.tb;
@@ -89,10 +107,10 @@ function ahImport(body, text) {
 function ahView() { AH.les = null; AH.tab = "tb"; AH.tb = null; ahDraw(); ahStart(); }
 
 function ahDraw() {
-  const k = +ahGet("klasse") || 0;
+  const k = +ahGet("klasse") || 0, KZ = ahKlassen();
   app.innerHTML = `<section class="hero"><h1>Kurs 10</h1><p>Ausbildungshilfe</p></section>
     <div class="ah-tabs">${[["tb", "Tagesbefehl"], ["lek", "Lektionen"], ["not", "Notizen"]].map(t => `<button class="${AH.tab === t[0] && !AH.les ? "on" : ""}" data-t="${t[0]}">${t[1]}</button>`).join("")}</div>
-    <label class="ah-kl">Meine Klasse <select>${[0, 1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${n === k ? " selected" : ""}>${n || "–"}</option>`).join("")}</select></label>
+    <label class="ah-kl">Meine Klasse <select>${Array.from({ length: KZ + 1 }, (_, n) => n).map(n => `<option value="${n}"${n === k ? " selected" : ""}>${n || "–"}</option>`).join("")}</select></label>
     <div id="ah-body"></div><p class="sinfo" id="ah-sync"></p>`;
   ahStatus();
   app.querySelectorAll(".ah-tabs button").forEach(b => b.onclick = () => { AH.tab = b.dataset.t; AH.les = null; ahDraw(); });
@@ -105,35 +123,59 @@ function ahOpen(n, info) { AH.les = n; AH.info = info || null; ahDraw(); window.
 
 function ahPlan(body) {
   const tb = ahTagesbefehl();
-  if (!tb) { body.innerHTML = ""; ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Angemeldet wird er mit deinem Konto synchronisiert."); return; }
-  const k = +ahGet("klasse") || 0;
+  if (!tb) {
+    body.innerHTML = '<p class="sinfo">Lade Tagesbefehl …</p>';
+    ahTbSeed().then(t => {
+      if (ahGet("tb")) return;
+      if (t) { ahSet("tb", t); ahDraw(); return; }
+      body.innerHTML = "";
+      ahImport(body, "Tagesbefehl laden (tagesbefehl.json). Angemeldet wird er mit deinem Konto synchronisiert.");
+    });
+    return;
+  }
+  const k = +ahGet("klasse") || 0, K = ahKlassen();
   body.innerHTML = k ? '<p class="sinfo">Antippbar sind nur die Lektionen der Klasse ' + k + '.</p>'
     : '<p class="sinfo">Wähle oben deine Klasse – dann lassen sich nur noch deine Lektionen antippen.</p>';
   ["d1", "d2"].forEach(id => {
     const p = tb.plan[id], sheet = document.createElement("div");
     sheet.className = "ah-sheet";
     let h = `<div class="ah-head"><b>Basisausbildung 10 / Solothurn<br>Feuerwehr</b><span><b>Tagesbefehl</b><br>${ahEsc(p.day)}<br><small>Version: ${ahEsc(tb.version)}</small></span></div>
-      <table><tr class="th"><th>Zeit</th>${[1, 2, 3, 4, 5, 6].map(n => `<th class="${k === n ? "mine" : ""}">Klasse<br>${n}</th>`).join("")}</tr>`;
+      <table class="${K > 6 ? "eng" : ""}"><tr class="th"><th>Zeit</th>${Array.from({ length: K }, (_, i) => i + 1).map(n => `<th class="${k === n ? "mine" : ""}">Klasse<br>${n}</th>`).join("")}</tr>`;
     p.rows.forEach((r, ri) => {
       h += `<tr class="${r[3] ? "yellow" : ""}"><td>${ahEsc(r[0]).replace(" – ", "<br>")}</td>`;
       if (Array.isArray(r[1])) {
-        const span = 6 / r[1].length;
+        let sp = 0;
         r[1].forEach((c, i) => {
-          const mein = k > i * span && k <= (i + 1) * span, zu = k > 0 && !mein;
+          const span = +c[3] || K / r[1].length, von = sp + 1; sp += span;
+          const mein = k >= von && k <= sp, zu = k > 0 && !mein;
           h += `<td colspan="${span}" class="${mein ? "mine" : ""}"><button data-r="${ri}" data-i="${i}"${zu ? " disabled" : ""}>L ${ahEsc(c[0])} /<br>${ahEsc(c[1])}${c[2] ? "<br>" + ahEsc(c[2]) : ""}</button></td>`;
         });
-      } else h += `<td colspan="6" class="all">${ahEsc(r[1])}<span>${ahEsc(r[2])}</span></td>`;
+      } else {
+        const z = Array.isArray(r[2]) ? r[2] : ["", r[2]];
+        h += `<td colspan="${K}" class="all"><span>${ahEsc(r[1])}</span><span class="mi">${ahEsc(z[0])}</span><span>${ahEsc(z[1])}</span></td>`;
+      }
       h += "</tr>";
     });
     h += `</table><div class="ah-orte">${p.legend.map(x => `<a href="${ahMap(tb.places[x][1])}" target="_blank" rel="noopener">${ahEsc(x + " · " + tb.places[x][0])} 📍</a>`).join("")}</div>`;
     sheet.innerHTML = h;
     sheet.querySelectorAll("td button").forEach(b => b.onclick = () => {
-      const r = p.rows[+b.dataset.r], i = +b.dataset.i, c = r[1][i], span = 6 / r[1].length;
-      ahOpen(+c[0], { zeit: r[0], klasse: span > 1 ? (i * span + 1) + " + " + (i * span + 2) : i + 1, ort: c[1] + " · " + tb.places[c[1]][0], query: tb.places[c[1]][1] });
+      const r = p.rows[+b.dataset.r], i = +b.dataset.i, c = r[1][i];
+      let sp = 0, von = 1, span = 1;
+      for (let j = 0; j <= i; j++) { span = +r[1][j][3] || K / r[1].length; von = sp + 1; sp += span; }
+      const ort = tb.places[c[1]] || [c[1], c[1]];
+      ahOpen(+c[0], { zeit: r[0], klasse: span > 1 ? von + "–" + (von + span - 1) : String(von), ort: c[1] + " · " + ort[0], query: ort[1] });
     });
     body.appendChild(sheet);
   });
   ahImport(body, "Neuen Tagesbefehl laden");
+  const std = document.createElement("button");
+  std.className = "mbtn"; std.textContent = "Mitgelieferten Tagesbefehl laden";
+  std.onclick = async () => {
+    std.disabled = true;
+    const t = await ahTbSeed();
+    if (t) { ahSet("tb", t); ahDraw(); } else { std.textContent = "Mitgelieferter Tagesbefehl nicht verfügbar"; }
+  };
+  body.appendChild(std);
 }
 
 const ahHat = n => !!ahGet("note-" + n).trim();

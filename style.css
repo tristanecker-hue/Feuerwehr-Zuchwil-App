@@ -912,7 +912,7 @@ html.dv .pbrow, html.dv .pbbud { max-width: 620px; }
 .ah-sheet th,.ah-sheet td{border:1px solid #555;overflow-wrap:anywhere;padding:2px 0}
 .ah-sheet th:first-child,.ah-sheet td:first-child{width:40px;font-size:10px}
 .ah-sheet .th th{background:#c4c4c4}.ah-sheet td button{background:none;border:0;color:#000;font:inherit;width:100%;padding:6px 0}
-.ah-sheet td.all{text-align:left;padding:5px}.ah-sheet td.all span{float:right}
+.ah-sheet td.all{text-align:left;padding:5px}.ah-sheet td.all{display:flex;gap:6px;align-items:baseline}.ah-sheet td.all span:first-child{flex:1}.ah-sheet td.all span.mi{flex:1;text-align:center}.ah-sheet td.all span:last-child{flex:0 0 auto;text-align:right}
 .ah-sheet tr.yellow td{background:#ff0}.ah-sheet .th th.mine,.ah-sheet tr td.mine{background:#c8161d;color:#fff}.ah-sheet td.mine button{color:#fff;font-weight:700}
 .ah-orte a{display:block;color:#00458a;padding:6px 4px;font-size:13px}
 .ah-note{width:100%;box-sizing:border-box;font:inherit;padding:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px}
@@ -926,3 +926,5 @@ html.dv .pbrow, html.dv .pbbud { max-width: 620px; }
 .ah-imp{display:block;margin:12px 0;color:var(--muted)}.ah-imp input{display:block;margin-top:8px;max-width:100%}
 .ah-sheet td button[disabled]{opacity:1;color:inherit;cursor:default}
 .ah-sheet td.mine button{cursor:pointer}
+.ah-sheet table.eng{font-size:9.5px}.ah-sheet table.eng th:first-child,.ah-sheet table.eng td:first-child{width:34px;font-size:9px}
+.ah-sheet{overflow-x:auto}.ah-sheet table.eng{min-width:600px;font-size:10px}
