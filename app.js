@@ -1,4 +1,4 @@
-const APP_VERSION = "1.351";
+const APP_VERSION = "1.352";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3103,6 +3103,14 @@ const PB_IMP = [
   { k: "7050-354-009", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 45 (UK 10)", bnr: "20261221-7050-354" },
   { k: "7050-354-010", a: "helm-heros", n: 6, pr: 259.08, d: "2026-12-21", bem: "1 × Offizier, 5 × Mannschaft, Kadermarkierung", bnr: "20261221-7050-354" }
 ];
+const PB_IMG = {
+  "Poloshirt kurzarm FW Zuchwil": "psa/polo.jpg",
+  "T-Shirt Feuerwehr Zuchwil": "psa/tshirt.jpg",
+  "Pullover Feuerwehr Zuchwil": "psa/pullover.jpg",
+  "Softshelljacke Aviator FW Zuchwil": "psa/softshell.jpg",
+  "Pull & Go Halterungssystem": "psa/pullgo.jpg",
+  "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": ""
+};
 function pbKat() {
   PB.kat = PB.kat || [];
   let neu = 0;
@@ -3112,7 +3120,12 @@ function pbKat() {
     if (!PB.art.some(a => a.k === k.k || a.nm === k.nm)) { PB.art.push({ id: pbId(), k: k.k, nm: k.nm, lief: k.lief, pr: k.pr, img: k.img }); neu++; }
   });
   PB.art.forEach(a => { if (!a.k || a.lief) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.lief) { a.lief = k.lief; neu++; } });
-  PB.art.forEach(a => { if (!a.k || a.img) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.img) { a.img = k.img; neu++; } });
+  PB.art.forEach(a => {
+    if (a.img) return;
+    const k = a.k ? PB_KAT.find(x => x.k === a.k) : null;
+    const img = (k && k.img) || PB_IMG[a.nm] || "";
+    if (img) { a.img = img; neu++; }
+  });
   PB.best.forEach(b => {
     if (b.bnr) return;
     const m = /\s*·?\s*Bestellung\s+([0-9]{8}-[0-9]{3,5}-[0-9]+)/.exec(b.bem || "");
@@ -3156,7 +3169,7 @@ async function pbSeed() {
     HK = k;
     let sd = null;
     try { sd = await hoSeed(); } catch (e) {}
-    if (sd) add(sd.art || HART[k].name, (sd.firma && sd.firma[0]) || "Hüsler Berufskleidung", sd.preis, "");
+    if (sd && !PB_KAT.some(x => x.k === k)) add(sd.art || HART[k].name, (sd.firma && sd.firma[0]) || "Hüsler Berufskleidung", sd.preis, "");
   }
   HK = alt;
   try {
