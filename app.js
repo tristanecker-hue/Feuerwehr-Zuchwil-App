@@ -1,4 +1,4 @@
-const APP_VERSION = "1.362";
+const APP_VERSION = "1.363";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3182,7 +3182,7 @@ const PB_KAT = [
   { k: "buff", nm: "Buff Hals- und Kopfschutz, Fire Resistant (07.510.0)", lief: "Kaufmann Brandschutz GmbH", pr: 45.00, img: "psa/buff.jpg" },
   { k: "cap", nm: "Cap Spezialproduktion Modell Army (80472)", lief: "Robert Haug AG", pr: 12.80, img: "psa/cap.jpg" },
   { k: "muetze", nm: "Wintermütze Clique Hubert, dark navy, mit Stickerei (024128-580)", lief: "Aareshop", pr: 15.60, img: "psa/muetze.jpg" },
-  { k: "keil", nm: "Türkeil «growag» aus Kunststoff, rot (4.50170)", lief: "Growag AG", pr: 4.50, img: "" }
+  { k: "keil", nm: "Türkeil «growag» aus Kunststoff, rot (4.50170)", lief: "Growag AG", pr: 4.50, img: "psa/keil.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3208,6 +3208,7 @@ const PB_IMG = {
   "Buff Hals- und Kopfschutz, Fire Resistant": "psa/buff.jpg",
   "Caps Spezialproduktion Modell Army": "psa/cap.jpg",
   "Mütze Clique Hubert, dark navy": "psa/muetze.jpg",
+  "Türkeil «growag» aus Kunststoff, rot": "psa/keil.jpg",
   "Pull & Go Halterungssystem": "psa/pullgo.jpg",
   "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": "psa/scout.jpg"
 };
