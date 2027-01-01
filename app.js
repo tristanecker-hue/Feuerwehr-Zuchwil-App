@@ -1,4 +1,4 @@
-const APP_VERSION = "1.353";
+const APP_VERSION = "1.354";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3089,7 +3089,7 @@ const PB_KAT = [
   { k: "tshirt", nm: "T-Shirt Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "psa/tshirt.jpg" },
   { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "psa/pullover.jpg" },
   { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" },
-  { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "" }
+  { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "psa/scout.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3109,7 +3109,7 @@ const PB_IMG = {
   "Pullover Feuerwehr Zuchwil": "psa/pullover.jpg",
   "Softshelljacke Aviator FW Zuchwil": "psa/softshell.jpg",
   "Pull & Go Halterungssystem": "psa/pullgo.jpg",
-  "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": ""
+  "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": "psa/scout.jpg"
 };
 function pbKat() {
   PB.kat = PB.kat || [];
