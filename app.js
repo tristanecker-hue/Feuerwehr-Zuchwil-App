@@ -1,4 +1,4 @@
-const APP_VERSION = "1.361";
+const APP_VERSION = "1.362";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2090,6 +2090,7 @@ const HART = {
   pulli: { enc: "psa-pulli.enc", ls: "fwz-pulli", doc: "pullover_texova", name: "Pullover", grp: "tex" },
   pullgo: { enc: "psa-ros.enc", ls: "fwz-pullgo", doc: "pullgo_rosenbauer", name: "Pull & Go", grp: "ros" },
   scout: { enc: "psa-grow-scout.enc", ls: "fwz-scout", doc: "scout_growag", name: "NORDRIDE Scout", grp: "grow" },
+  keil: { enc: "psa-grow-keil.enc", ls: "fwz-keil", doc: "keil_growag", name: "Türkeil", grp: "grow" },
   belt: { enc: "psa-f1291-belt.enc", ls: "fwz-belt", doc: "logobelt_forum1291", name: "Logobelt", grp: "f1291" },
   gurt: { enc: "psa-f1291-gurt.enc", ls: "fwz-gurt", doc: "gurtleder_forum1291", name: "Gurtleder", grp: "f1291" },
   nsmetall: { enc: "psa-bking.enc", ls: "fwz-nsmetall", doc: "namensschild_badgeking", name: "Namensschild Metall", grp: "bking" },
@@ -3180,7 +3181,8 @@ const PB_KAT = [
   { k: "nsmetall", nm: "Namensschild Metall Modell 4030, 70 × 18 mm (4030.001)", lief: "Badgeking GmbH", pr: 16.00, img: "psa/namensschild-4030.jpg" },
   { k: "buff", nm: "Buff Hals- und Kopfschutz, Fire Resistant (07.510.0)", lief: "Kaufmann Brandschutz GmbH", pr: 45.00, img: "psa/buff.jpg" },
   { k: "cap", nm: "Cap Spezialproduktion Modell Army (80472)", lief: "Robert Haug AG", pr: 12.80, img: "psa/cap.jpg" },
-  { k: "muetze", nm: "Wintermütze Clique Hubert, dark navy, mit Stickerei (024128-580)", lief: "Aareshop", pr: 15.60, img: "psa/muetze.jpg" }
+  { k: "muetze", nm: "Wintermütze Clique Hubert, dark navy, mit Stickerei (024128-580)", lief: "Aareshop", pr: 15.60, img: "psa/muetze.jpg" },
+  { k: "keil", nm: "Türkeil «growag» aus Kunststoff, rot (4.50170)", lief: "Growag AG", pr: 4.50, img: "" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
