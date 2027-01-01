@@ -1,4 +1,4 @@
-const APP_VERSION = "1.359";
+const APP_VERSION = "1.360";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3162,7 +3162,7 @@ const PB_KAT = [
   { k: "belt", nm: "Logobelt Feuerwehr Zuchwil, schwarz glanz (21025763)", lief: "forum1291 ag", pr: 53.00, mw: 0, img: "psa/logobelt.jpg" },
   { k: "gurt", nm: "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm (21015390)", lief: "forum1291 ag", pr: 35.00, mw: 0, img: "psa/logobelt.jpg" },
   { k: "nsmetall", nm: "Namensschild Metall Modell 4030, 70 × 18 mm (4030.001)", lief: "Badgeking GmbH", pr: 16.00, img: "psa/namensschild-4030.jpg" },
-  { k: "buff", nm: "Buff Hals- und Kopfschutz, Fire Resistant (07.510.0)", lief: "Kaufmann Brandschutz GmbH", pr: 52.90, img: "psa/buff.jpg" },
+  { k: "buff", nm: "Buff Hals- und Kopfschutz, Fire Resistant (07.510.0)", lief: "Kaufmann Brandschutz GmbH", pr: 45.00, img: "psa/buff.jpg" },
   { k: "cap", nm: "Cap Spezialproduktion Modell Army (80472)", lief: "Robert Haug AG", pr: 12.80, img: "psa/cap.jpg" }
 ];
 const PB_IMP = [
@@ -3215,6 +3215,10 @@ function pbKat() {
     neu++;
   });
   PB.imp = PB.imp || [];
+  if (PB.imp.indexOf("buff-2025") < 0) {
+    PB.imp.push("buff-2025");
+    PB.art.forEach(a => { if (a.k === "buff" && a.pr === 52.9) { a.pr = 45; neu++; } });
+  }
   if (PB.imp.indexOf("zopfi-preise") < 0) {
     PB.imp.push("zopfi-preise");
     PB.art.forEach(a => {
