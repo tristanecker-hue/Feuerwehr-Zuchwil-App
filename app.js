@@ -1,4 +1,4 @@
-const APP_VERSION = "1.376";
+const APP_VERSION = "1.377";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3473,6 +3473,16 @@ const PB_IMP = [
   { k: "7050-354-009", a: "stiefel-haix", n: 1, pr: 163.15, d: "2026-12-21", bem: "Grösse 45 (UK 10)", bnr: "20261221-7050-354" },
   { k: "7050-354-010", a: "helm-heros", n: 6, pr: 259.08, d: "2026-12-21", bem: "1 × Offizier, 5 × Mannschaft, Kadermarkierung", bnr: "20261221-7050-354" }
 ];
+/* Bilder liegen verschluesselt vor; fehlt dem Service Worker kurz der Schluessel, einmal nachladen */
+window.addEventListener("error", e => {
+  const im = e.target;
+  if (!im || im.tagName !== "IMG" || im.dataset.bretry) return;
+  if (!/(\/(psa|logos|grad|hautle)\/|psa-m\d)/.test(im.getAttribute("src") || "")) return;
+  im.dataset.bretry = "1";
+  if (window.FWZ_BILDCODE && window.FWZ_CODE) window.FWZ_BILDCODE(window.FWZ_CODE);
+  const src = im.getAttribute("src");
+  setTimeout(() => { im.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "r=1"; }, 1200);
+}, true);
 const PB_IMG = {
   "Poloshirt kurzarm FW Zuchwil": "psa/polo.jpg",
   "T-Shirt Feuerwehr Zuchwil": "psa/tshirt.jpg",

@@ -22,13 +22,31 @@
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct));
   }
+  /* Service Worker fruehzeitig anmelden: er entschluesselt die Bilder */
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
+  }
+  /* Schluessel an den Service Worker geben: er entschluesselt die Bilder */
+  function bildCode(code) {
+    if (!("serviceWorker" in navigator)) return;
+    const send = () => {
+      const sw = navigator.serviceWorker.controller;
+      if (sw) sw.postMessage({ t: "code", c: code });
+      navigator.serviceWorker.ready.then(r => { if (r && r.active) r.active.postMessage({ t: "code", c: code }); }).catch(() => {});
+    };
+    send();
+    navigator.serviceWorker.addEventListener("controllerchange", send);
+    setTimeout(send, 1500);
+  }
+  window.FWZ_BILDCODE = bildCode;
   function run(code) {
     const s = document.createElement("script"); s.text = code; document.head.appendChild(s);
-    const y = document.createElement("script"); y.src = "sync.js?v=1.376"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.376"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.376"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.376"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
+    const y = document.createElement("script"); y.src = "sync.js?v=1.377"; y.onload = () => { const o = document.createElement("script"); o.src = "ao.js?v=1.377"; o.onload = () => { const q = document.createElement("script"); q.src = "games.js?v=1.377"; q.onload = () => { const a = document.createElement("script"); a.src = "app.js?v=1.377"; document.body.appendChild(a); }; document.body.appendChild(q); }; document.body.appendChild(o); }; document.body.appendChild(y);
   }
   async function tryCode(code, remember) {
     const plain = await decrypt(code);
     window.FWZ_CODE = code;
+    bildCode(code);
     if (remember) { try { localStorage.setItem("fwz-code", code); } catch (e) {} }
     run(plain);
   }
