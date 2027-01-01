@@ -1,4 +1,4 @@
-const APP_VERSION = "1.357";
+const APP_VERSION = "1.358";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2091,7 +2091,10 @@ const HART = {
   pullgo: { enc: "psa-ros.enc", ls: "fwz-pullgo", doc: "pullgo_rosenbauer", name: "Pull & Go", grp: "ros" },
   scout: { enc: "psa-grow-scout.enc", ls: "fwz-scout", doc: "scout_growag", name: "NORDRIDE Scout", grp: "grow" },
   belt: { enc: "psa-f1291-belt.enc", ls: "fwz-belt", doc: "logobelt_forum1291", name: "Logobelt", grp: "f1291" },
-  gurt: { enc: "psa-f1291-gurt.enc", ls: "fwz-gurt", doc: "gurtleder_forum1291", name: "Gurtleder", grp: "f1291" }
+  gurt: { enc: "psa-f1291-gurt.enc", ls: "fwz-gurt", doc: "gurtleder_forum1291", name: "Gurtleder", grp: "f1291" },
+  nsmetall: { enc: "psa-bking.enc", ls: "fwz-nsmetall", doc: "namensschild_badgeking", name: "Namensschild Metall", grp: "bking" },
+  buff: { enc: "psa-kauf.enc", ls: "fwz-buff", doc: "buff_kaufmann", name: "Brandschutz Buff", grp: "kauf" },
+  cap: { enc: "psa-haug.enc", ls: "fwz-cap", doc: "cap_haug", name: "Cap Modell Army", grp: "haug" }
 };
 const hGrp = g => Object.keys(HART).filter(k => (HART[k].grp || "hus") === g);
 const HSEEDS = {};
@@ -2158,6 +2161,51 @@ function husView() {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
     hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "hus") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
+  window.scrollTo(0, 0);
+}
+
+function haugView() {
+  state.mod = null; state.sub = null; state.view = "haug"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Robert Haug</h1><p>Bestellungen und Anfragen bei der Robert Haug AG, Zürich.</p></section>
+    <div class="menu">${hGrp("haug").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  hGrp("haug").forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "haug") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
+  window.scrollTo(0, 0);
+}
+
+function kaufView() {
+  state.mod = null; state.sub = null; state.view = "kauf"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Kaufmann Brandschutz</h1><p>Bestellungen und Anfragen bei der Kaufmann Brandschutz GmbH, Kriegstetten.</p></section>
+    <div class="menu">${hGrp("kauf").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  hGrp("kauf").forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "kauf") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
+  window.scrollTo(0, 0);
+}
+
+function bkingView() {
+  state.mod = null; state.sub = null; state.view = "bking"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Badgeking</h1><p>Bestellungen und Anfragen bei der Badgeking GmbH, Kirchdorf.</p></section>
+    <div class="menu">${hGrp("bking").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  hGrp("bking").forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "bking") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
     HK = alt;
   });
   window.scrollTo(0, 0);
@@ -3108,7 +3156,10 @@ const PB_KAT = [
   { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" },
   { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "psa/scout.jpg" },
   { k: "belt", nm: "Logobelt Feuerwehr Zuchwil, schwarz glanz (21025763)", lief: "forum1291 ag", pr: 53.00, mw: 0, img: "psa/logobelt.jpg" },
-  { k: "gurt", nm: "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm (21015390)", lief: "forum1291 ag", pr: 35.00, mw: 0, img: "psa/logobelt.jpg" }
+  { k: "gurt", nm: "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm (21015390)", lief: "forum1291 ag", pr: 35.00, mw: 0, img: "psa/logobelt.jpg" },
+  { k: "nsmetall", nm: "Namensschild Metall Modell 4030, 70 × 18 mm (4030.001)", lief: "Badgeking GmbH", pr: 16.00, img: "psa/namensschild-4030.jpg" },
+  { k: "buff", nm: "Buff Hals- und Kopfschutz, Fire Resistant (07.510.0)", lief: "Kaufmann Brandschutz GmbH", pr: 52.90, img: "psa/buff.jpg" },
+  { k: "cap", nm: "Cap Spezialproduktion Modell Army (80472)", lief: "Robert Haug AG", pr: 12.80, img: "psa/cap.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3130,6 +3181,9 @@ const PB_IMG = {
   "Bundhose Aviator T super black": "psa/hose.jpg",
   "Logobelt Feuerwehr Zuchwil, schwarz glanz": "psa/logobelt.jpg",
   "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm": "psa/logobelt.jpg",
+  "Namensschild Modell 4030, Arial Bold 1-zeilig": "psa/namensschild-4030.jpg",
+  "Buff Hals- und Kopfschutz, Fire Resistant": "psa/buff.jpg",
+  "Caps Spezialproduktion Modell Army": "psa/cap.jpg",
   "Pull & Go Halterungssystem": "psa/pullgo.jpg",
   "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": "psa/scout.jpg"
 };
@@ -3663,7 +3717,7 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button><button class="mbtn main" id="psa-tex">Texova</button><button class="mbtn main" id="psa-ros">Rosenbauer</button><button class="mbtn main" id="psa-grow">Growag</button><button class="mbtn main" id="psa-f1291">forum1291</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button><button class="mbtn main" id="psa-tex">Texova</button><button class="mbtn main" id="psa-ros">Rosenbauer</button><button class="mbtn main" id="psa-grow">Growag</button><button class="mbtn main" id="psa-f1291">forum1291</button><button class="mbtn main" id="psa-bking">Badgeking</button><button class="mbtn main" id="psa-kauf">Kaufmann Brandschutz</button><button class="mbtn main" id="psa-haug">Robert Haug</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-best").onclick = () => pbView();
   document.getElementById("psa-hus").onclick = () => husView();
@@ -3673,6 +3727,9 @@ function psaView() {
   document.getElementById("psa-ros").onclick = () => rosView();
   document.getElementById("psa-grow").onclick = () => growView();
   document.getElementById("psa-f1291").onclick = () => f1291View();
+  document.getElementById("psa-bking").onclick = () => bkingView();
+  document.getElementById("psa-kauf").onclick = () => kaufView();
+  document.getElementById("psa-haug").onclick = () => haugView();
   window.scrollTo(0, 0);
 }
 
@@ -5033,8 +5090,8 @@ async function lektionen(m, el) {
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
   if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "pbest") return psaView(); if (state.view === "pbart") return pbView(); if (state.view === "pbform") return pbView(); if (state.view === "pbartform") return pbArtView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
-  if (state.view === "ho") { const g = (HART[HK] && HART[HK].grp) || "hus"; return g === "tex" ? texView() : g === "ros" ? rosView() : g === "grow" ? growView() : g === "f1291" ? f1291View() : husView(); }
-  if (state.view === "tex" || state.view === "ros" || state.view === "grow" || state.view === "f1291") return psaView();
+  if (state.view === "ho") { const g = (HART[HK] && HART[HK].grp) || "hus"; return g === "tex" ? texView() : g === "ros" ? rosView() : g === "grow" ? growView() : g === "f1291" ? f1291View() : g === "bking" ? bkingView() : g === "kauf" ? kaufView() : g === "haug" ? haugView() : husView(); }
+  if (state.view === "tex" || state.view === "ros" || state.view === "grow" || state.view === "f1291" || state.view === "bking" || state.view === "kauf" || state.view === "haug") return psaView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
   if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
