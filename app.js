@@ -1,4 +1,4 @@
-const APP_VERSION = "1.354";
+const APP_VERSION = "1.355";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3108,6 +3108,7 @@ const PB_IMG = {
   "T-Shirt Feuerwehr Zuchwil": "psa/tshirt.jpg",
   "Pullover Feuerwehr Zuchwil": "psa/pullover.jpg",
   "Softshelljacke Aviator FW Zuchwil": "psa/softshell.jpg",
+  "Bundhose Aviator T super black": "psa/hose.jpg",
   "Pull & Go Halterungssystem": "psa/pullgo.jpg",
   "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": "psa/scout.jpg"
 };
