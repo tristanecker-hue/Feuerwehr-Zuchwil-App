@@ -1,4 +1,4 @@
-const APP_VERSION = "1.367";
+const APP_VERSION = "1.368";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2306,7 +2306,7 @@ function hoView() {
     ${psaLiefBtn(HSTATE.liw, "ho-lief")}
     <div class="row lief hoart"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
     ${hoBild(S) ? `<img class="wmuster" id="ho-bild" src="${esc(hoBild(S))}" alt="Muster ${esc(S.art || "")}" loading="lazy" onerror="this.remove()">` : ""}
-    ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div>${S.aus ? `<div class="wf"><span>Ausführung</span><b>${esc(S.aus)}</b></div>` : ""}</div>` : ""}
+    ${(S.far || S.aus) ? `<div class="wform">${S.far ? `<div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div>` : ""}${S.aus ? `<div class="wf"><span>Ausführung</span><b>${esc(S.aus)}</b></div>` : ""}</div>` : ""}
     <div class="horow hohead${zwei ? "" : " ho1"}">${sp.map(t => `<span>${esc(t)}</span>`).join("")}<span></span></div>
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
     <div class="row"><button class="btn" id="ho-add">Grösse hinzufügen</button></div>
