@@ -1,4 +1,4 @@
-const APP_VERSION = "1.356";
+const APP_VERSION = "1.357";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3107,8 +3107,8 @@ const PB_KAT = [
   { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "psa/pullover.jpg" },
   { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" },
   { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "psa/scout.jpg" },
-  { k: "belt", nm: "Logobelt Feuerwehr Zuchwil, schwarz glanz (21025763)", lief: "forum1291 ag", pr: 53.00, mw: 0, img: "" },
-  { k: "gurt", nm: "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm (21015390)", lief: "forum1291 ag", pr: 35.00, mw: 0, img: "" }
+  { k: "belt", nm: "Logobelt Feuerwehr Zuchwil, schwarz glanz (21025763)", lief: "forum1291 ag", pr: 53.00, mw: 0, img: "psa/logobelt.jpg" },
+  { k: "gurt", nm: "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm (21015390)", lief: "forum1291 ag", pr: 35.00, mw: 0, img: "psa/logobelt.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3128,6 +3128,8 @@ const PB_IMG = {
   "Pullover Feuerwehr Zuchwil": "psa/pullover.jpg",
   "Softshelljacke Aviator FW Zuchwil": "psa/softshell.jpg",
   "Bundhose Aviator T super black": "psa/hose.jpg",
+  "Logobelt Feuerwehr Zuchwil, schwarz glanz": "psa/logobelt.jpg",
+  "Gurtleder Nr. 1 schwarz, 4 cm / 120 cm": "psa/logobelt.jpg",
   "Pull & Go Halterungssystem": "psa/pullgo.jpg",
   "Lampe NORDRIDE Scout, Feuerwehr-Ausführung rot": "psa/scout.jpg"
 };
