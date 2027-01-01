@@ -1,4 +1,4 @@
-const APP_VERSION = "1.366";
+const APP_VERSION = "1.367";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3182,7 +3182,7 @@ const PB_KAT = [
   { k: "cap", nm: "Cap Spezialproduktion Modell Army (80472)", lief: "Robert Haug AG", pr: 12.80, img: "psa/cap.jpg" },
   { k: "muetze", nm: "Wintermütze Clique Hubert, dark navy, mit Stickerei (024128-580)", lief: "Texova GmbH", pr: 15.60, img: "psa/muetze.jpg" },
   { k: "keil", nm: "Türkeil «growag» aus Kunststoff, rot (4.50170)", lief: "Growag AG", pr: 4.50, img: "psa/keil.jpg" },
-  { k: "asbrille", nm: "Cobra Unterziehbrille inkl. Etui (07.48-2)", lief: "Schweizerischer Feuerwehrverband", pr: 150.00, mw: 0, img: "psa/asbrille-etui.jpg" }
+  { k: "asbrille", nm: "Cobra Unterziehbrille inkl. Etui (07.48-2)", lief: "Schweizerischer Feuerwehrverband", pr: 150.00, mw: 0, img: "psa/asbrille.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3203,7 +3203,7 @@ const PB_IMG = {
   "Softshelljacke Aviator FW Zuchwil": "psa/softshell.jpg",
   "Bundhose Aviator T super black": "psa/hose.jpg",
   "Logobelt Feuerwehr Zuchwil inkl. Gurtleder": "psa/logobelt.jpg",
-  "Cobra Unterziehbrille inkl. Etui": "psa/asbrille-etui.jpg",
+  "Cobra Unterziehbrille inkl. Etui": "psa/asbrille.jpg",
   "Namensschild Modell 4030, Arial Bold 1-zeilig": "psa/namensschild-4030.jpg",
   "Buff Hals- und Kopfschutz, Fire Resistant": "psa/buff.jpg",
   "Caps Spezialproduktion Modell Army": "psa/cap.jpg",
