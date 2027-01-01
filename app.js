@@ -1,4 +1,4 @@
-const APP_VERSION = "1.348";
+const APP_VERSION = "1.349";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2088,7 +2088,8 @@ const HART = {
   soft: { enc: "psa-soft.enc", ls: "fwz-soft", doc: "softshelljacke", name: "Softshelljacke", grp: "hus" },
   tshirt: { enc: "psa-tshirt.enc", ls: "fwz-tshirt", doc: "tshirt_texova", name: "T-Shirt", grp: "tex" },
   pulli: { enc: "psa-pulli.enc", ls: "fwz-pulli", doc: "pullover_texova", name: "Pullover", grp: "tex" },
-  pullgo: { enc: "psa-ros.enc", ls: "fwz-pullgo", doc: "pullgo_rosenbauer", name: "Pull & Go", grp: "ros" }
+  pullgo: { enc: "psa-ros.enc", ls: "fwz-pullgo", doc: "pullgo_rosenbauer", name: "Pull & Go", grp: "ros" },
+  scout: { enc: "psa-grow-scout.enc", ls: "fwz-scout", doc: "scout_growag", name: "NORDRIDE Scout", grp: "grow" }
 };
 const hGrp = g => Object.keys(HART).filter(k => (HART[k].grp || "hus") === g);
 const HSEEDS = {};
@@ -2155,6 +2156,21 @@ function husView() {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
     hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "hus") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
+    HK = alt;
+  });
+  window.scrollTo(0, 0);
+}
+
+function growView() {
+  state.mod = null; state.sub = null; state.view = "grow"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  app.innerHTML = `<section class="hero"><h1>Growag</h1><p>Bestellungen und Anfragen bei der Growag AG, Grosswangen.</p></section>
+    <div class="menu">${hGrp("grow").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+  app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  hGrp("grow").forEach(k => {
+    if (HSEEDS[k]) return;
+    const alt = HK; HK = k;
+    hoSeed().then(sd => { const b2 = app.querySelector('[data-ha="' + k + '"]'); if (sd && b2 && state.view === "grow") b2.textContent = sd.kurz || HART[k].name; }).finally(() => { HK = alt; });
     HK = alt;
   });
   window.scrollTo(0, 0);
@@ -3072,7 +3088,8 @@ const PB_KAT = [
   { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" },
   { k: "tshirt", nm: "T-Shirt Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
   { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
-  { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" }
+  { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" },
+  { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3611,7 +3628,7 @@ function psaView() {
   state.mod = null; state.sub = null; state.view = "psa"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Persönliche Ausrüstung (PSA)</h1><p>Bestellungen und Unterlagen rund um die persönliche Ausrüstung.</p></section>
-    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button><button class="mbtn main" id="psa-tex">Texova</button><button class="mbtn main" id="psa-ros">Rosenbauer</button></div>`;
+    <div class="menu"><button class="mbtn main" id="psa-best">Bestellungen PSA</button><button class="mbtn main" id="psa-zop">Nähatelier Zopfi</button><button class="mbtn main" id="psa-hus">Hüsler Berufskleidung</button><button class="mbtn main" id="psa-inno">Innostick</button><button class="mbtn main" id="psa-haut">Hautle</button><button class="mbtn main" id="psa-tex">Texova</button><button class="mbtn main" id="psa-ros">Rosenbauer</button><button class="mbtn main" id="psa-grow">Growag</button></div>`;
   document.getElementById("psa-zop").onclick = () => zopView();
   document.getElementById("psa-best").onclick = () => pbView();
   document.getElementById("psa-hus").onclick = () => husView();
@@ -3619,6 +3636,7 @@ function psaView() {
   document.getElementById("psa-haut").onclick = () => hautView();
   document.getElementById("psa-tex").onclick = () => texView();
   document.getElementById("psa-ros").onclick = () => rosView();
+  document.getElementById("psa-grow").onclick = () => growView();
   window.scrollTo(0, 0);
 }
 
@@ -4979,8 +4997,8 @@ async function lektionen(m, el) {
 backBtn.addEventListener("click", () => { if (state.view === "users") { settingsView(); return; }
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
   if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "pbest") return psaView(); if (state.view === "pbart") return pbView(); if (state.view === "pbform") return pbView(); if (state.view === "pbartform") return pbArtView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
-  if (state.view === "ho") { const g = (HART[HK] && HART[HK].grp) || "hus"; return g === "tex" ? texView() : g === "ros" ? rosView() : husView(); }
-  if (state.view === "tex" || state.view === "ros") return psaView();
+  if (state.view === "ho") { const g = (HART[HK] && HART[HK].grp) || "hus"; return g === "tex" ? texView() : g === "ros" ? rosView() : g === "grow" ? growView() : husView(); }
+  if (state.view === "tex" || state.view === "ros" || state.view === "grow") return psaView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();
   if (state.view === "adl" || state.view === "gq" || state.view === "sgv" || state.view === "kdo" || state.view === "spick") { (state.sub ? subView(state.sub) : home()); return; } if (state.view === "pdf") { rgClose(); const pb = state.pdfBack; state.pdfBack = null; if (pb) pb(); else (state.sub ? subView(state.sub) : home()); return; } if (state.view === "les" && state.lc) { state.lc = null; lesView(); window.scrollTo(0, 0); } else if (state.view === "les") { ausbView(); } else if (state.mod && state.from === "ao" && state.direct) { aoGo(state.aoR || ""); } else if (state.mod && state.ch && state.tab === "sum") { state.ch = null; renderMod(); window.scrollTo(0, 0); } else if (state.mod && state.from === "ao") { aoGo(state.aoR || ""); } else if (state.mod) (state.sub ? subView(state.sub) : home()); else if (state.view === "ao" || state.view === "ao-sub") { if (state.view === "ao" && state.aoHome) { state.aoHome = false; ausbView(); } else aoBack(); } else start(); });
