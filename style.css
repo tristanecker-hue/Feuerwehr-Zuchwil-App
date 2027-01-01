@@ -934,3 +934,5 @@ html.dv .pbrow, html.dv .pbbud { max-width: 620px; }
 .wmuster.hobild{width:auto;height:150px;max-width:60%;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
 .samgrp summary b{font-variant-numeric:tabular-nums}
 .samgrp .horow{margin:4px 0}
+.mbtn.samall{background:transparent;border:2px dashed currentColor;color:#c8161d;font-size:1rem;min-height:56px;padding:16px}
+html.zw .mbtn.samall{color:#c8161d}

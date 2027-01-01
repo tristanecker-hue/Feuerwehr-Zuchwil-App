@@ -1,4 +1,4 @@
-const APP_VERSION = "1.374";
+const APP_VERSION = "1.375";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2423,7 +2423,7 @@ function husView() {
   state.mod = null; state.sub = null; state.view = "hus"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Bestellungen und Anfragen bei Hüsler Berufskleidung.</p></section>
-    <div class="menu">${hGrp("hus").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("hus").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("hus").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("hus").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("hus"); }; }
   /* Namen nachtragen, sobald die Stammdaten da sind - ohne die Ansicht neu zu zeichnen */
@@ -2440,7 +2440,7 @@ function sfvView() {
   state.mod = null; state.sub = null; state.view = "sfv"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Feuerwehrverband</h1><p>Bestellungen im Onlineshop des Schweizerischen Feuerwehrverbands, Gümligen.</p></section>
-    <div class="menu">${hGrp("sfv").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("sfv").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("sfv").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("sfv").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("sfv"); }; }
   hGrp("sfv").forEach(k => {
@@ -2456,7 +2456,7 @@ function haugView() {
   state.mod = null; state.sub = null; state.view = "haug"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Robert Haug</h1><p>Bestellungen und Anfragen bei der Robert Haug AG, Zürich.</p></section>
-    <div class="menu">${hGrp("haug").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("haug").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("haug").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("haug").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("haug"); }; }
   hGrp("haug").forEach(k => {
@@ -2472,7 +2472,7 @@ function kaufView() {
   state.mod = null; state.sub = null; state.view = "kauf"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Kaufmann Brandschutz</h1><p>Bestellungen und Anfragen bei der Kaufmann Brandschutz GmbH, Kriegstetten.</p></section>
-    <div class="menu">${hGrp("kauf").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("kauf").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("kauf").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("kauf").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("kauf"); }; }
   hGrp("kauf").forEach(k => {
@@ -2488,7 +2488,7 @@ function bkingView() {
   state.mod = null; state.sub = null; state.view = "bking"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Badgeking</h1><p>Bestellungen und Anfragen bei der Badgeking GmbH, Kirchdorf.</p></section>
-    <div class="menu">${hGrp("bking").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("bking").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("bking").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("bking").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("bking"); }; }
   hGrp("bking").forEach(k => {
@@ -2504,7 +2504,7 @@ function f1291View() {
   state.mod = null; state.sub = null; state.view = "f1291"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>forum1291</h1><p>Bestellungen und Anfragen bei der forum1291 ag, Oensingen.</p></section>
-    <div class="menu">${hGrp("f1291").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("f1291").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("f1291").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("f1291").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("f1291"); }; }
   hGrp("f1291").forEach(k => {
@@ -2520,7 +2520,7 @@ function growView() {
   state.mod = null; state.sub = null; state.view = "grow"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Growag</h1><p>Bestellungen und Anfragen bei der Growag AG, Grosswangen.</p></section>
-    <div class="menu">${hGrp("grow").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("grow").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("grow").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("grow").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("grow"); }; }
   hGrp("grow").forEach(k => {
@@ -2536,7 +2536,7 @@ function rosView() {
   state.mod = null; state.sub = null; state.view = "ros"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Rosenbauer</h1><p>Bestellungen und Anfragen bei der Rosenbauer Schweiz AG, Oberglatt.</p></section>
-    <div class="menu">${hGrp("ros").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("ros").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("ros").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("ros").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("ros"); }; }
   hGrp("ros").forEach(k => {
@@ -2552,7 +2552,7 @@ function texView() {
   state.mod = null; state.sub = null; state.view = "tex"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Texova</h1><p>Bestellungen und Anfragen bei der Texova GmbH, Biberist.</p></section>
-    <div class="menu">${hGrp("tex").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("tex").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
+    <div class="menu">${hGrp("tex").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}${hGrp("tex").length > 1 ? '<button class="mbtn samall" id="sam-btn">Offerte über mehrere Artikel</button>' : ""}</div>`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
   { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("tex"); }; }
   hGrp("tex").forEach(k => {
