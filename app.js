@@ -1,4 +1,4 @@
-const APP_VERSION = "1.373";
+const APP_VERSION = "1.374";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2153,12 +2153,279 @@ function zopView() {
   window.scrollTo(0, 0);
 }
 
+/* ---------- PSA: Sammelbestellung / Sammel-Offerte je Lieferant ---------- */
+const SAM_NAME = { hus: "Hüsler Berufskleidung", tex: "Texova", ros: "Rosenbauer", grow: "Growag", f1291: "forum1291", bking: "Badgeking", kauf: "Kaufmann Brandschutz", haug: "Robert Haug", sfv: "Feuerwehrverband" };
+let SAMG = "tex", SAMFILE = null, samT = 0;
+let SAM = { k: "best", liw: "a", mail: "" };
+const samKey = g => "fwz-sam-" + g;
+function samLoad(g) {
+  SAMG = g; SAMFILE = null;
+  try { SAM = Object.assign({ k: "best", liw: "a", mail: "" }, JSON.parse(localStorage.getItem(samKey(g)) || "null") || {}); }
+  catch (e) { SAM = { k: "best", liw: "a", mail: "" }; }
+}
+const samSave = () => { try { localStorage.setItem(samKey(SAMG), JSON.stringify(SAM)); } catch (e) {} };
+function samRead(k) { try { const x = JSON.parse(localStorage.getItem(HART[k].ls) || "null"); if (x && x.r) return x.r; } catch (e) {} return []; }
+function samWrite(k, rows) {
+  const aK = HK, aS = HSTATE, aF = HOFILE;
+  hoLoad(k); HSTATE.r = rows; hoSave();
+  HK = aK; HSTATE = aS; HOFILE = aF;
+}
+function samRows(k) {
+  let r = samRead(k);
+  const S = HSEEDS[k] || {};
+  if (!r.length && S.groessen) r = S.groessen.map(([b, l]) => ({ b, l, a: "" }));
+  return r;
+}
+const samAnz = r => { const n = parseInt(r.a, 10); return n > 0 ? n : 0; };
+const samGute = k => samRows(k).filter(r => samAnz(r) > 0 && (r.b || "").trim());
+const samTotal = k => samGute(k).reduce((x, r) => x + samAnz(r), 0);
+const samAktiv = () => hGrp(SAMG).filter(k => samTotal(k) > 0);
+
+function samView(g) {
+  if (g && g !== SAMG) samLoad(g);
+  state.mod = null; state.sub = null; state.view = "sam"; backBtn.hidden = false;
+  document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
+  const keys = hGrp(SAMG), best = SAM.k === "best", lief = SAM_NAME[SAMG] || SAMG;
+  const fehlt = keys.filter(k => !HSEEDS[k]);
+  const block = k => {
+    const S = HSEEDS[k] || {}, zwei = (S.sp || 2) === 2;
+    const sp = S.spalten || (zwei ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
+    const rows = samRows(k), tot = samTotal(k);
+    return `<details class="wgrp wyear samgrp"${tot ? " open" : ""}>
+      <summary><span>${esc(S.kurz || HART[k].name)}</span><b>${tot ? tot + " Stück" : "–"}</b></summary>
+      <div class="horow hohead${zwei ? "" : " ho1"}">${sp.map(t => `<span>${esc(t)}</span>`).join("")}<span></span></div>
+      ${rows.map((r, i) => `<div class="horow${zwei ? "" : " ho1"}" data-k="${k}" data-i="${i}">
+        <input class="sb" value="${esc(r.b || "")}" placeholder="${esc(sp[0])}" aria-label="${esc(sp[0])}">
+        ${zwei ? `<input class="sl" value="${esc(r.l || "")}" placeholder="${esc(sp[1])}" aria-label="${esc(sp[1])}" inputmode="numeric">` : ""}
+        <input class="sa" value="${esc(r.a == null ? "" : r.a)}" placeholder="0" aria-label="Anzahl" inputmode="numeric">
+        <button class="nsdel" data-del="${k}" data-i="${i}" aria-label="Zeile löschen">×</button></div>`).join("")}
+      <div class="row"><button class="btn" data-add="${k}">Zeile hinzufügen</button></div>
+    </details>`;
+  };
+  app.innerHTML = `<section class="hero"><h1>${esc(lief)}</h1><p>Mehrere Artikel in einem Dokument: Anzahl je Artikel erfassen, dann als PDF ausgeben.</p></section>
+    ${psaLiefBtn(SAM.liw, "sam-lief")}
+    <div class="row lief"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${SAM.k === v ? " primary" : ""}" data-d="${v}">${t}</button>`).join("")}</div>
+    ${fehlt.length ? '<p class="sinfo">Artikel werden geladen …</p>' : ""}
+    ${keys.map(block).join("")}
+    <div class="note" id="sam-sum"></div>
+    <div class="row"><button class="btn primary" id="sam-pdf">PDF öffnen</button><button class="btn" id="sam-mail">Per Mail</button></div>
+    <div class="row"><button class="btn" id="sam-print">Drucken</button><button class="btn" id="sam-share">Teilen</button></div>
+    <div class="wform">${psaMailFeld(SAM.mail, "sam-mailto")}</div>`;
+
+  const sum = () => {
+    const akt = samAktiv();
+    const n = akt.reduce((x, k) => x + samTotal(k), 0);
+    document.getElementById("sam-sum").innerHTML = akt.length
+      ? akt.map(k => `${esc((HSEEDS[k] || {}).kurz || HART[k].name)}: <b>${samTotal(k)}</b>`).join(" · ") + ` · Total <b>${n} Stück</b>`
+      : "Noch keine Anzahl erfasst.";
+  };
+  sum();
+
+  const neu = () => { SAMFILE = null; samT++; const my = samT; setTimeout(() => { if (my === samT && state.view === "sam") samBuild(); }, 400); };
+  app.querySelectorAll(".horow[data-k]").forEach(row => {
+    const k = row.dataset.k, i = +row.dataset.i;
+    const upd = () => {
+      const rows = samRows(k);
+      if (!rows[i]) return;
+      rows[i].b = row.querySelector(".sb").value;
+      const sl = row.querySelector(".sl"); if (sl) rows[i].l = sl.value;
+      rows[i].a = row.querySelector(".sa").value.replace(/[^\d]/g, "");
+      samWrite(k, rows);
+      const d = row.closest("details"); if (d) d.querySelector("summary b").textContent = samTotal(k) ? samTotal(k) + " Stück" : "–";
+      sum(); neu();
+    };
+    row.querySelectorAll("input").forEach(el => el.oninput = upd);
+  });
+  app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const k = b.dataset.del, rows = samRows(k);
+    rows.splice(+b.dataset.i, 1); samWrite(k, rows); samView();
+  });
+  app.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    const k = b.dataset.add, rows = samRows(k);
+    rows.push({ b: "", l: "", a: "" }); samWrite(k, rows); samView();
+  });
+  app.querySelectorAll("#sam-lief [data-l]").forEach(b => b.onclick = () => { SAM.liw = b.dataset.l; samSave(); samView(); });
+  app.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { SAM.k = b.dataset.d; samSave(); samView(); });
+  const mf = document.getElementById("sam-mailto");
+  if (mf) mf.oninput = () => { SAM.mail = mf.value.trim(); samSave(); };
+
+  const bereit = () => { if (SAMFILE) return true; say("Das PDF wird noch erstellt, bitte einen Moment."); samBuild(); return false; };
+  document.getElementById("sam-pdf").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(SAMFILE), w = window.open(u, "_blank");
+    if (!w) location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    say("PDF geöffnet. Dort kannst du es sichern, teilen oder drucken.");
+  };
+  document.getElementById("sam-share").onclick = () => {
+    if (!bereit()) return;
+    if (!(navigator.canShare && navigator.canShare({ files: [SAMFILE] }))) { say("Teilen geht auf diesem Gerät nicht. Nutze «PDF öffnen»."); return; }
+    navigator.share({ files: [SAMFILE] }).then(() => say("")).catch(e => { if (e && e.name !== "AbortError") say("Teilen nicht möglich."); });
+  };
+  document.getElementById("sam-print").onclick = () => {
+    if (!bereit()) return;
+    const u = URL.createObjectURL(SAMFILE), fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    fr.src = u; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, "_blank"); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(u); }, 60000); };
+  };
+  document.getElementById("sam-mail").onclick = () => {
+    const S0 = HSEEDS[hGrp(SAMG)[0]] || {};
+    const to = (SAM.mail || S0.mail || "").trim();
+    const betreff = best ? (S0.mailBetreffB || "Bestellung Feuerwehr Zuchwil") : (S0.mailBetreffO || "Anfrage Feuerwehr Zuchwil");
+    const text = best ? (S0.mailTextB || "") : (S0.mailTextO || "");
+    location.href = "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(betreff) + "&body=" + encodeURIComponent(text);
+    say("Das PDF hängt die Mail nicht automatisch an: mit «Teilen» oder «PDF öffnen» beilegen.");
+  };
+
+  samBuild();
+  if (fehlt.length || !BSEED) {
+    const alt = HK;
+    Promise.all(fehlt.map(k => { HK = k; return hoSeed(); }).concat([bsSeedLoad()])).finally(() => { HK = alt; if (state.view === "sam") samView(); });
+    HK = alt;
+  }
+  window.scrollTo(0, 0);
+}
+
+async function samBuild() {
+  try { SAMFILE = await samPdf(); } catch (e) { SAMFILE = null; }
+}
+
+async function samPdf() {
+  await ciSeed(); await bsSeedLoad();
+  const B = BSEED || {}, IM = await bsImgs();
+  const keys = samAktiv().length ? samAktiv() : hGrp(SAMG);
+  const S0 = HSEEDS[keys[0]] || {}, best = SAM.k === "best", lief = SAM_NAME[SAMG] || SAMG;
+  const W = 595.3, H = 841.9, M = CI_L, TW = 524.45 - CI_L, GAP = 16, CW = (TW - GAP) / 2;
+  const RED = "0.784 0.086 0.114", DARK = "0.149 0.149 0.149", TXT = "0.13 0.15 0.17", GREY = "0.42 0.45 0.49";
+  const BOX = "0.949 0.949 0.949", GELB = "1 0.957 0.8", TOTBG = "0.984 0.914 0.918", LINE = "0.85 0.85 0.85", BLAU = "0.03 0.27 0.6";
+  const cv = document.createElement("canvas").getContext("2d");
+  const fix = t => String(t == null ? "" : t).replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/—/g, "-").replace(/–/g, String.fromCharCode(150)).replace(/[^\x20-\xFF]/g, "");
+  const esc2 = t => t.replace(/[\\()]/g, "\\$&");
+  const wid = (t, size, bold) => { cv.font = (bold ? "bold " : "") + size + "px Helvetica, Arial, sans-serif"; return cv.measureText(fix(t)).width; };
+  const wrap = (t, size, bold, w) => { const out = []; let ln = ""; fix(t).split(" ").forEach(word => { const x = ln ? ln + " " + word : word; if (wid(x, size, bold) > w && ln) { out.push(ln); ln = word; } else ln = x; }); if (ln) out.push(ln); return out.length ? out : [""]; };
+  const pages = []; let ops = null;
+  const txt = (t, x, Y, size, bold, col) => ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${col || TXT} rg ${x.toFixed(1)} ${Y.toFixed(1)} Td (${esc2(fix(t))}) Tj ET`);
+  const txtR = (t, xr2, Y, size, bold, col) => txt(t, xr2 - wid(t, size, bold), Y, size, bold, col);
+  const rect = (x, Y, w, h, col) => ops.push(`${col} rg ${x.toFixed(1)} ${Y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+  const line = (x1, y1, x2, y2, col, lw) => ops.push(`${col} RG ${(lw || 1).toFixed(2)} w ${x1.toFixed(1)} ${y1.toFixed(1)} m ${x2.toFixed(1)} ${y2.toFixed(1)} l S`);
+  const used = [];
+  const img = (im, x, Y, w) => { if (!im || !im.w) return 0; let n = used.indexOf(im); if (n < 0) { used.push(im); n = used.length - 1; } const h = w * im.h / im.w; ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${Y.toFixed(1)} cm /Im${n + 1} Do Q`); return h; };
+  const newPage = () => { ops = []; pages.push(ops); };
+  newPage();
+
+  const titel = (best ? "Bestellung " : "Anfrage ") + lief;
+  img(IM.logo, M, CI_LOGO_Y, CI_LOGO_W);
+  const tl = wrap(titel, 16, true, TW - 90);
+  let y = CI_TITEL_Y;
+  tl.forEach((t, i) => txt(t, M, y - i * 18, 16, true, RED));
+  txtR(new Date().toLocaleDateString("de-CH"), M + TW, CI_TITEL_Y, 9.5, false, GREY);
+  y -= (tl.length - 1) * 18 + 20;
+  const ul = wrap(keys.map(k => (HSEEDS[k] || {}).art || HART[k].name).join("   ·   ") || " ", 9, false, TW);
+  ul.forEach((t, i) => txt(t, M, y - i * 11, 9, false, GREY));
+  y -= (ul.length - 1) * 11 + 16;
+  rect(M, y, TW, 4.5, RED);
+  y -= 22;
+
+  const re = (B.re || []).filter(x => (x || "").trim()), li = psaLief(SAM.liw).filter(x => (x || "").trim());
+  const bh = 24 + Math.max(re.length, li.length, 1) * 12.6 + 8;
+  const adr = (x, tit, list) => { rect(x, y - bh, CW, bh, BOX); txt(tit, x + 10, y - 15, 9, true, RED); list.forEach((z, i) => txt(z, x + 10, y - 30 - i * 12.6, 9, i === 0, TXT)); };
+  adr(M, "Rechnungsadresse", re);
+  adr(M + CW + GAP, "Lieferadresse", li);
+  y -= bh + 14;
+
+  let yl = y;
+  rect(M, yl - 16, CW, 16, DARK);
+  txt("Übersicht", M + 8, yl - 11.5, 9, true, "1 1 1");
+  txtR("Anzahl", M + CW - 8, yl - 11.5, 9, true, "1 1 1");
+  yl -= 16;
+  line(M, yl, M + CW, yl, LINE, .6);
+  const zl = (a, b, tot) => {
+    const h = 16;
+    if (tot) rect(M, yl - h, CW, h, TOTBG);
+    txt(wrap(a, 9, !!tot, CW - 90)[0], M + 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    txtR(String(b), M + CW - 8, yl - 11, 9, !!tot, tot ? RED : TXT);
+    yl -= h;
+    line(M, yl, M + CW, yl, tot ? RED : LINE, tot ? 1 : .6);
+  };
+  let gesamt = 0;
+  keys.forEach(k => { const n = samTotal(k); gesamt += n; zl((HSEEDS[k] || {}).kurz || HART[k].name, n + " Stück"); });
+  zl("Total", gesamt + " Stück", true);
+
+  const xr = M + CW + GAP;
+  const hinw = best
+    ? ["Bitte liefern Sie die unten aufgeführten Artikel an die Lieferadresse.", "Die Rechnung senden Sie bitte an die Rechnungsadresse."]
+    : [(S0.ein || "Wir bitten Sie um eine Offerte für die folgenden Artikel."), "Bitte bestätigen Sie uns die Offerte."];
+  const hl = []; hinw.filter(x => (x || "").trim()).forEach(t => wrap(t, 7.8, false, CW - 20).forEach(z => hl.push(z)));
+  const ah = 24 + hl.length * 10 + 8;
+  let yr = y;
+  rect(xr, yr - ah, CW, ah, GELB);
+  txt(best ? "Bestellung" : "Offerte", xr + 10, yr - 15, 9, true, RED);
+  hl.forEach((t, i) => txt(t, xr + 10, yr - 29 - i * 10, 7.8, false, RED));
+  yr -= ah;
+
+  y = Math.min(yl, yr) - 18;
+  if ((B.kon || "").trim()) { txt(B.kon, M, y - 8, 8.5, false, BLAU); line(M, y - 10.5, M + wid(B.kon, 8.5, false), y - 10.5, BLAU, .5); y -= 22; }
+
+  const RH = 15;
+  keys.forEach(k => {
+    const S = HSEEDS[k] || {}, zwei = (S.sp || 2) === 2;
+    const sp = S.spalten || (zwei ? ["Bund", "Länge", "Anzahl"] : ["Grösse", "Anzahl"]);
+    const rows = samGute(k);
+    if (!rows.length) return;
+    if (y - 90 < M + 40) { newPage(); y = H - 60; }
+    rect(M, y - 17, TW, 17, DARK);
+    txt((S.art || HART[k].name) + (S.artNr ? "   ·   Art. " + S.artNr : ""), M + 8, y - 12, 8.5, true, "1 1 1");
+    txtR(samTotal(k) + " Stück", M + TW - 8, y - 12, 8.5, true, "1 1 1");
+    y -= 17;
+    const kopf = () => {
+      rect(M, y - 14, TW, 14, RED);
+      const kk = zwei ? [["Pos.", 10], ["Anzahl", 70], [sp[0], 170], [sp[1], 260]] : [["Pos.", 10], ["Anzahl", 70], [sp[0], 170]];
+      kk.forEach(([t, dx]) => txt(t, M + dx, y - 10, 8, true, "1 1 1"));
+      y -= 14;
+    };
+    kopf();
+    rows.forEach((r, i) => {
+      if (y - RH < M + 40) { newPage(); y = H - 60; kopf(); }
+      txt(String(i + 1), M + 12, y - 10.5, 8.5, false, GREY);
+      txt(String(samAnz(r)), M + 76, y - 10.5, 8.5, false, TXT);
+      txt(String(r.b || ""), M + 172, y - 10.5, 8.5, false, TXT);
+      if (zwei) txt(String(r.l || ""), M + 262, y - 10.5, 8.5, false, TXT);
+      y -= RH;
+      line(M, y, W - M, y, LINE, .5);
+    });
+    y -= 12;
+  });
+
+  y -= 10;
+  if (y < M + 80) { newPage(); y = H - 80; }
+  txt(S0.gruss || "Freundliche Grüsse", M, y, 9, false, TXT); y -= 26;
+  (S0.sig || []).forEach(t => { txt(t, M, y, 9, false, TXT); y -= 12; });
+
+  pages.forEach((pg, i) => { const sv = ops; ops = pg; ciFuss(txt, wid, i + 1, pages.length); ops = sv; });
+
+  const objs = [null, "<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Arial /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Arial,Bold /Encoding /WinAnsiEncoding >>"];
+  const imRef = [];
+  used.forEach(im => { objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.d.length} >>\nstream\n${im.d}\nendstream`); imRef.push(objs.length - 1); });
+  const xo = imRef.length ? " /XObject << " + imRef.map((r, i) => `/Im${i + 1} ${r} 0 R`).join(" ") + " >>" : "";
+  const kids = [];
+  pages.forEach(pg => { const st = pg.join("\n"), ci = objs.length + 1, pi = objs.length; objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${ci} 0 R >>`); objs.push(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(pi); });
+  objs[2] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.slice(1).forEach((ob, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${ob}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+  const d = new Date(), p2 = x => String(x).padStart(2, "0");
+  return new File([u], (best ? "Bestellung" : "Anfrage") + " " + lief + " " + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".pdf", { type: "application/pdf" });
+}
+
 function husView() {
   state.mod = null; state.sub = null; state.view = "hus"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Hüsler Berufskleidung</h1><p>Bestellungen und Anfragen bei Hüsler Berufskleidung.</p></section>
-    <div class="menu">${hGrp("hus").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("hus").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("hus").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("hus"); }; }
   /* Namen nachtragen, sobald die Stammdaten da sind - ohne die Ansicht neu zu zeichnen */
   hGrp("hus").forEach(k => {
     if (HSEEDS[k]) return;
@@ -2173,8 +2440,9 @@ function sfvView() {
   state.mod = null; state.sub = null; state.view = "sfv"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Feuerwehrverband</h1><p>Bestellungen im Onlineshop des Schweizerischen Feuerwehrverbands, Gümligen.</p></section>
-    <div class="menu">${hGrp("sfv").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("sfv").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("sfv").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("sfv"); }; }
   hGrp("sfv").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2188,8 +2456,9 @@ function haugView() {
   state.mod = null; state.sub = null; state.view = "haug"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Robert Haug</h1><p>Bestellungen und Anfragen bei der Robert Haug AG, Zürich.</p></section>
-    <div class="menu">${hGrp("haug").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("haug").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("haug").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("haug"); }; }
   hGrp("haug").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2203,8 +2472,9 @@ function kaufView() {
   state.mod = null; state.sub = null; state.view = "kauf"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Kaufmann Brandschutz</h1><p>Bestellungen und Anfragen bei der Kaufmann Brandschutz GmbH, Kriegstetten.</p></section>
-    <div class="menu">${hGrp("kauf").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("kauf").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("kauf").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("kauf"); }; }
   hGrp("kauf").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2218,8 +2488,9 @@ function bkingView() {
   state.mod = null; state.sub = null; state.view = "bking"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Badgeking</h1><p>Bestellungen und Anfragen bei der Badgeking GmbH, Kirchdorf.</p></section>
-    <div class="menu">${hGrp("bking").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("bking").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("bking").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("bking"); }; }
   hGrp("bking").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2233,8 +2504,9 @@ function f1291View() {
   state.mod = null; state.sub = null; state.view = "f1291"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>forum1291</h1><p>Bestellungen und Anfragen bei der forum1291 ag, Oensingen.</p></section>
-    <div class="menu">${hGrp("f1291").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("f1291").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("f1291").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("f1291"); }; }
   hGrp("f1291").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2248,8 +2520,9 @@ function growView() {
   state.mod = null; state.sub = null; state.view = "grow"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Growag</h1><p>Bestellungen und Anfragen bei der Growag AG, Grosswangen.</p></section>
-    <div class="menu">${hGrp("grow").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("grow").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("grow").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("grow"); }; }
   hGrp("grow").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2263,8 +2536,9 @@ function rosView() {
   state.mod = null; state.sub = null; state.view = "ros"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Rosenbauer</h1><p>Bestellungen und Anfragen bei der Rosenbauer Schweiz AG, Oberglatt.</p></section>
-    <div class="menu">${hGrp("ros").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("ros").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("ros").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("ros"); }; }
   hGrp("ros").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -2278,8 +2552,9 @@ function texView() {
   state.mod = null; state.sub = null; state.view = "tex"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
   app.innerHTML = `<section class="hero"><h1>Texova</h1><p>Bestellungen und Anfragen bei der Texova GmbH, Biberist.</p></section>
-    <div class="menu">${hGrp("tex").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>`;
+    <div class="menu">${hGrp("tex").map(k => `<button class="mbtn main" data-ha="${k}">${esc((HSEEDS[k] || {}).kurz || HART[k].name)}</button>`).join("")}</div>${hGrp("tex").length > 1 ? '<div class="row"><button class="btn primary" id="sam-btn">Offerte über mehrere Artikel</button></div>' : ""}`;
   app.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => { hoLoad(b.dataset.ha); hoView(); });
+  { const sb = document.getElementById("sam-btn"); if (sb) sb.onclick = () => { samView("tex"); }; }
   hGrp("tex").forEach(k => {
     if (HSEEDS[k]) return;
     const alt = HK; HK = k;
@@ -5139,6 +5414,7 @@ backBtn.addEventListener("click", () => { if (state.view === "users") { settings
   if (state.view === "les" && (state.lc === "k10" || state.lc === "k20")) { const r = state.lc; state.lc = null; aoGo(r); return; } if (state.view === "wartf") { wartView(state.wy); return; } if (state.view === "notee") { state.nid ? noteView(state.nid) : notesView(); return; } if (state.view === "nsh") { notesView(""); return; }
   if (state.view === "note") { const nb = state.nBack; state.nBack = null; if (nb && nb.fz) { fzDetail(nb.fz); return; } notesView(""); return; } if (state.view === "notes") { if (state.notFrom) { const r = state.notFrom; state.notFrom = null; state.nf = null; state.nq = ""; aoGo(r); return; } if (state.nf || state.nq) { state.nf = null; state.nq = ""; notesView(""); } else if (state.notHome) { state.notHome = false; start(); } else logView(); return; } if (state.view === "wart" || state.view === "fz") { logView(); return; } if (state.view === "fzd") { fzView(state.fzk); return; } if (state.view === "fze" || state.view === "fzl") { if (!state.fzn && state.fzFrom === "set") { state.fzFrom = null; settingsView(); return; } state.fzn ? fzDetail(state.fzn) : fzView(state.fzk); return; } if (state.view === "games") { if (state.gm) gamesView(); else { gmStop(); start(); } return; } if (state.view === "les" && state.lc === "v" && state.vorHome) { state.vorHome = false; state.lc = null; ausbView(); return; } if (state.view === "les" && (state.lc === "vl" || state.lc === "vn" || state.lc === "aa")) { state.lc = "v"; lesView(); window.scrollTo(0, 0); return; } if (state.view === "sub" && !state.mod) { home(); return; } if (state.view === "sgv-item") { sgvView(); return; } if (state.view === "sim") { adlView(); return; } if (state.view === "masse" && state.fzBack) { state.fzBack = 0; fzDetail("Autodrehleiter"); return; } if (["masse", "joystick", "haus"].includes(state.view)) { adlView(); return; } if (state.view === "bs") return zopView(); if (state.view === "zop") return psaView(); if (state.view === "grad") return innoView(); if (state.view === "pbest") return psaView(); if (state.view === "pbart") return pbView(); if (state.view === "pbform") return pbView(); if (state.view === "pbartform") return pbArtView(); if (state.view === "voll") return logView(); if (state.view === "weste") return hautView(); if (state.view === "haut") return psaView(); if (state.view === "inno") return psaView();
   if (state.view === "ho") { const g = (HART[HK] && HART[HK].grp) || "hus"; return g === "tex" ? texView() : g === "ros" ? rosView() : g === "grow" ? growView() : g === "f1291" ? f1291View() : g === "bking" ? bkingView() : g === "kauf" ? kaufView() : g === "haug" ? haugView() : g === "sfv" ? sfvView() : husView(); }
+  if (state.view === "sam") { const v = { hus: husView, tex: texView, ros: rosView, grow: growView, f1291: f1291View, bking: bkingView, kauf: kaufView, haug: haugView, sfv: sfvView }[SAMG]; return v ? v() : psaView(); }
   if (state.view === "tex" || state.view === "ros" || state.view === "grow" || state.view === "f1291" || state.view === "bking" || state.view === "kauf" || state.view === "haug" || state.view === "sfv") return psaView();
   if (state.view === "hus") return psaView();
   if (state.view === "psa") return logView();

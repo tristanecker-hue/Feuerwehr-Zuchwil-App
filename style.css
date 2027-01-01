@@ -932,3 +932,5 @@ html.dv .pbrow, html.dv .pbbud { max-width: 620px; }
 .mbtn.lief img{height:30px;width:auto;max-width:42%;object-fit:contain;flex:0 0 auto;background:#fff;border-radius:6px;padding:3px}
 .mbtn.lief.logo span{font-size:.95rem}
 .wmuster.hobild{width:auto;height:150px;max-width:60%;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+.samgrp summary b{font-variant-numeric:tabular-nums}
+.samgrp .horow{margin:4px 0}
