@@ -928,3 +928,7 @@ html.dv .pbrow, html.dv .pbbud { max-width: 620px; }
 .ah-sheet td.mine button{cursor:pointer}
 .ah-sheet table.eng{font-size:9.5px}.ah-sheet table.eng th:first-child,.ah-sheet table.eng td:first-child{width:34px;font-size:9px}
 .ah-sheet{overflow-x:auto}.ah-sheet table.eng{min-width:600px;font-size:10px}
+.mbtn.lief{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center}
+.mbtn.lief img{height:30px;width:auto;max-width:42%;object-fit:contain;flex:0 0 auto;background:#fff;border-radius:6px;padding:3px}
+.mbtn.lief.logo span{font-size:.95rem}
+.wmuster.hobild{width:auto;height:150px;max-width:60%;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
