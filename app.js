@@ -1,4 +1,4 @@
-const APP_VERSION = "1.358";
+const APP_VERSION = "1.359";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -2271,6 +2271,7 @@ function texView() {
   window.scrollTo(0, 0);
 }
 
+const hoBild = S => (S && (S.bild || PB_IMG[S.art])) || "";
 function hoView() {
   state.mod = null; state.sub = null; state.view = "ho"; backBtn.hidden = false;
   document.body.classList.remove("startpage"); document.querySelector(".top").hidden = false;
@@ -2287,6 +2288,7 @@ function hoView() {
   app.innerHTML = `<section class="hero"><h1>${esc(S.kurz || HART[HK].name)}</h1><p>${esc(S.art || HART[HK].name)}: Anzahl je ${zwei ? "Bund und Länge" : "Grösse"} erfassen, dann als PDF ausgeben.</p></section>
     ${psaLiefBtn(HSTATE.liw, "ho-lief")}
     <div class="row lief hoart"><span class="lieft">Dokument</span>${[["best", "Bestellung"], ["off", "Offerte"]].map(([v, t]) => `<button class="btn${(HSTATE.k || "best") === v ? " primary" : ""}" data-k="${v}">${t}</button>`).join("")}</div>
+    ${hoBild(S) ? `<img class="wmuster" id="ho-bild" src="${esc(hoBild(S))}" alt="Muster ${esc(S.art || "")}" loading="lazy" onerror="this.remove()">` : ""}
     ${S.far ? `<div class="wform"><div class="wf"><span>Farbe</span><b>${esc(S.far)}</b></div>${S.aus ? `<div class="wf"><span>Ausführung</span><b>${esc(S.aus)}</b></div>` : ""}</div>` : ""}
     <div class="horow hohead${zwei ? "" : " ho1"}">${sp.map(t => `<span>${esc(t)}</span>`).join("")}<span></span></div>
     <div class="holist">${zeilen || '<p class="foot">Noch keine Zeilen.</p>'}</div>
@@ -2361,6 +2363,8 @@ function hoView() {
     f(".hob", "b"); f(".hol", "l"); f(".hoa", "a");
     row.querySelector(".nsdel").onclick = () => { HSTATE.r.splice(i, 1); hoSave(); hoBuild(0); hoView(); };
   });
+  const hbi = document.getElementById("ho-bild");
+  if (hbi) hbi.onclick = () => lightbox([hoBild(S)], 0, [esc(S.art || "")]);
   const addBtn = document.getElementById("ho-add"); if (addBtn) addBtn.textContent = zwei ? "Grösse hinzufügen" : "Grösse hinzufügen";
   document.getElementById("ho-add").onclick = () => {
     const letzte = HSTATE.r[HSTATE.r.length - 1];
