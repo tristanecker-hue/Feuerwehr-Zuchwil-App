@@ -1,4 +1,4 @@
-const APP_VERSION = "1.350";
+const APP_VERSION = "1.351";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3087,7 +3087,7 @@ const PB_KAT = [
   { k: "stiefel-haix", nm: "Schnür-Lederstiefel HAIX Fire Eagle 3.0 One Touch", lief: "Feuerwehr Zentrallager", pr: 163.15, img: "psa/stiefel-haix.jpg" },
   { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" },
   { k: "tshirt", nm: "T-Shirt Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "psa/tshirt.jpg" },
-  { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
+  { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "psa/pullover.jpg" },
   { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" },
   { k: "scout", nm: "Lampe NORDRIDE Scout, Feuerwehr rot (4.60440-R)", lief: "Growag AG", pr: 31.00, img: "" }
 ];
