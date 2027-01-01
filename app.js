@@ -1,4 +1,4 @@
-const APP_VERSION = "1.347";
+const APP_VERSION = "1.348";
 const fwzViewMode = () => { try { return localStorage.getItem("fwz-view") || "auto"; } catch (e) { return "auto"; } };
 const fwzViewApply = () => { const m = fwzViewMode(); document.documentElement.classList.toggle("dv", m === "desktop" || (m === "auto" && window.innerWidth >= 1000)); };
 fwzViewApply(); window.addEventListener("resize", fwzViewApply);
@@ -3072,7 +3072,7 @@ const PB_KAT = [
   { k: "bs-hose", nm: "Brandschutzhose, marineblau", lief: "Feuerwehr Zentrallager", pr: 302.72, img: "psa/brandschutzhose.jpg" },
   { k: "tshirt", nm: "T-Shirt Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
   { k: "pullover", nm: "Pullover Feuerwehr Zuchwil", lief: "Texova GmbH", pr: 0, img: "" },
-  { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "" }
+  { k: "pullgo", nm: "Pull & Go Halterungssystem (100-163-14)", lief: "Rosenbauer Schweiz AG", pr: 9.50, img: "psa/pullgo.jpg" }
 ];
 const PB_IMP = [
   { k: "7050-354-001", a: "handschuhe", n: 4, pr: 23.18, d: "2026-12-21", bem: "Grösse 12 = XXXL", bnr: "20261221-7050-354" },
@@ -3095,6 +3095,7 @@ function pbKat() {
     if (!PB.art.some(a => a.k === k.k || a.nm === k.nm)) { PB.art.push({ id: pbId(), k: k.k, nm: k.nm, lief: k.lief, pr: k.pr, img: k.img }); neu++; }
   });
   PB.art.forEach(a => { if (!a.k || a.lief) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.lief) { a.lief = k.lief; neu++; } });
+  PB.art.forEach(a => { if (!a.k || a.img) return; const k = PB_KAT.find(x => x.k === a.k); if (k && k.img) { a.img = k.img; neu++; } });
   PB.best.forEach(b => {
     if (b.bnr) return;
     const m = /\s*·?\s*Bestellung\s+([0-9]{8}-[0-9]{3,5}-[0-9]+)/.exec(b.bem || "");
